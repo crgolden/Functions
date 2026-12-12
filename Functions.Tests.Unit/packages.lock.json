@@ -761,8 +761,8 @@
       },
       "Resend": {
         "type": "Transitive",
-        "resolved": "0.29.0",
-        "contentHash": "jeIa1ocM+C0ZcMhB/NIZ4I5eJF3JPKkt59eajCkuDKllWUoChmGEmlk2OreSiLcd/yxwIUt0XcVIknFmJxeAfw=="
+        "resolved": "0.30.0",
+        "contentHash": "KdvEczahx3jBTdZp9yl2aTBhg00mII2F/IsOh5LYWpF9s2dUfaRpbw/u8K9OtrsylU9qFz0O51zzlwZvFBcl4A=="
       },
       "RESPite": {
         "type": "Transitive",
@@ -945,7 +945,7 @@
           "OpenTelemetry.Instrumentation.Runtime": "[1.21.0, )",
           "OpenTelemetry.Instrumentation.SqlClient": "[1.21.0, )",
           "OpenTelemetry.Instrumentation.StackExchangeRedis": "[1.21.0-beta.1, )",
-          "Resend": "[0.29.0, )",
+          "Resend": "[0.30.0, )",
           "Serilog.Enrichers.Environment": "[3.0.1, )",
           "Serilog.Extensions.Hosting": "[11.0.1, )",
           "Serilog.Settings.Configuration": "[11.0.1, )",
