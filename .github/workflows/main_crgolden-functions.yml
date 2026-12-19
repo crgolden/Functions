@@ -17,53 +17,8 @@ defaults:
     shell: pwsh
 
 jobs:
-  sync-lock-files:
-    name: Sync Dependabot lock files
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      packages: read
-
-    steps:
-      - uses: actions/checkout@v6
-        if: github.event.pull_request.user.login == 'dependabot[bot]'
-        with:
-          ref: ${{ github.head_ref }}
-
-      - name: Cache NuGet packages
-        if: github.event.pull_request.user.login == 'dependabot[bot]'
-        uses: actions/cache@v5
-        with:
-          path: ~/.nuget/packages
-          key: ${{ runner.os }}-nuget-${{ hashFiles('**/packages.lock.json', '**/*.csproj') }}
-          restore-keys: ${{ runner.os }}-nuget-
-
-      - name: Set up .NET Core
-        if: github.event.pull_request.user.login == 'dependabot[bot]'
-        uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: '11.x'
-
-      - name: Regenerate lock files and push
-        if: github.event.pull_request.user.login == 'dependabot[bot]'
-        env:
-          NuGetPackageSourceCredentials_GitHub: Username=${{ github.actor }};Password=${{ secrets.GITHUB_TOKEN }}
-          HEAD_REF: ${{ github.head_ref }}
-        run: |
-          dotnet restore --force-evaluate
-          if (-not (git status --porcelain -- '*packages.lock.json')) {
-            Write-Output 'Lock files already consistent; nothing to push.'
-            exit 0
-          }
-          git config user.name 'dependabot[bot]'
-          git config user.email '49699333+dependabot[bot]@users.noreply.github.com'
-          git add -- '*packages.lock.json'
-          git commit -m 'Regenerate packages.lock.json for transitive project references'
-          git push origin "HEAD:$env:HEAD_REF"
-
   build:
     name: Build and analyze
-    needs: sync-lock-files
     runs-on: ubuntu-latest
     permissions:
       id-token: write
@@ -86,7 +41,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ~/.nuget/packages
-          key: ${{ runner.os }}-nuget-${{ hashFiles('**/packages.lock.json', '**/*.csproj') }}
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj') }}
           restore-keys: ${{ runner.os }}-nuget-
 
       - name: Cache SonarQube Cloud packages
@@ -156,12 +111,12 @@ jobs:
       - name: Restore the Functions project and its host extensions
         env:
           NuGetPackageSourceCredentials_GitHub: Username=${{ github.actor }};Password=${{ secrets.PACKAGES_READ_TOKEN }}
-        run: dotnet restore Functions/Functions.csproj /p:RestoreLockedMode=true
+        run: dotnet restore Functions/Functions.csproj
 
       - name: Build with dotnet
         env:
           NuGetPackageSourceCredentials_GitHub: Username=${{ github.actor }};Password=${{ secrets.PACKAGES_READ_TOKEN }}
-        run: dotnet build --configuration Release /p:RestoreLockedMode=true -warnaserror
+        run: dotnet build --configuration Release -warnaserror
 
       - name: ReSharper inspection (jb inspectcode)
         run: |

@@ -6,7 +6,6 @@
     <Nullable>enable</Nullable>
     <RootNamespace>Functions</RootNamespace>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
 
   <ItemGroup>

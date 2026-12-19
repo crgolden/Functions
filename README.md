@@ -123,8 +123,8 @@ gate with a library of your own, set `GATE_LIBRARY` to a script in a folder that
 ```powershell
 dotnet tool restore
 dotnet clean --configuration Release
-dotnet restore Functions/Functions.csproj /p:RestoreLockedMode=true
-dotnet build --configuration Release /p:RestoreLockedMode=true -warnaserror
+dotnet restore Functions/Functions.csproj
+dotnet build --configuration Release -warnaserror
 dotnet jb inspectcode Functions.slnx --no-build -e=WARNING --output=inspectcode.sarif
 dotnet test --project Functions.Tests.Unit --no-build --configuration Release -- --filter-trait "Category=Unit"
 dotnet test --project Functions.Tests.Integration --no-build --configuration Release -- --filter-trait "Category=Integration"
@@ -138,8 +138,7 @@ dotnet test --project Functions.Tests.Integration --no-build --configuration Rel
 `main`, every pull request and on demand, one run at a time (the integration tier shares one database). The `build` job
 runs the checks above under a SonarCloud analysis, fails on any open Sonar issue, and publishes the app for `linux-x64`.
 On `main`, the `deploy` job signs in to Azure over OIDC federated credentials and deploys that package to the Function
-App with `Azure/functions-action`. For a Dependabot pull request a first job regenerates the `packages.lock.json` files
-and the Sonar and integration steps are skipped.
+App with `Azure/functions-action`. For a Dependabot pull request the Sonar and integration steps are skipped.
 
 | Repository secret or variable | Used by |
 |---|---|

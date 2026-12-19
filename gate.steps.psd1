@@ -9,7 +9,6 @@
         Wrap     = @{ 'Functions.Tests.Integration' = @('pwsh', '-NoProfile', '-File', 'scripts/gate/Use-TestDatabase.ps1') }
     }
     Steps    = @(
-        @{ Name = 'Regenerate lock files and push'; Delivery = $true }
         @{ Name = 'Install SonarQube Cloud scanner'; Tool = 'dotnet-sonarscanner'; Inputs = @('*') }
         @{ Name = 'Restore local tools'; Run = @('dotnet', 'tool', 'restore'); Inputs = @('dotnet-tools.json'); Always = $true }
         @{
@@ -37,14 +36,14 @@
             Sonar  = 'build'
             Needs  = @('Clean the build outputs')
             Inputs = @('*')
-            Run    = @('dotnet', 'restore', 'Functions/Functions.csproj', '/p:RestoreLockedMode=true')
+            Run    = @('dotnet', 'restore', 'Functions/Functions.csproj')
         }
         @{
             Name   = 'Build with dotnet'
             Sonar  = 'build'
             Needs  = @('Restore the Functions project and its host extensions')
             Inputs = @('*')
-            Run    = @('dotnet', 'build', '--configuration', 'Release', '/p:RestoreLockedMode=true', '-warnaserror')
+            Run    = @('dotnet', 'build', '--configuration', 'Release', '-warnaserror')
         }
         @{
             Name   = 'ReSharper inspection (jb inspectcode)'

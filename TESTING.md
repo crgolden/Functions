@@ -222,8 +222,8 @@ the collection). The start-of-run pass is the one a killed run relies on.
 
 1. Begin Sonar analysis.
 2. Clean (`dotnet clean --configuration Release`), restore the Functions project and its host extensions
-   (`dotnet restore Functions/Functions.csproj /p:RestoreLockedMode=true`), build
-   (`dotnet build --configuration Release /p:RestoreLockedMode=true -warnaserror`), then `dotnet jb inspectcode`,
+   (`dotnet restore Functions/Functions.csproj`), build
+   (`dotnet build --configuration Release -warnaserror`), then `dotnet jb inspectcode`,
    failing on any result. The clean comes before the restore, never as `--no-incremental` on the build: the
    Functions SDK's clean deletes the restored host extensions project, and a build that cleans after the restore
    fails `AZFW0108` under `-warnaserror`.
