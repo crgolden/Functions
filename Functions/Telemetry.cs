@@ -185,6 +185,12 @@ public sealed class Telemetry : IDisposable
 
         public const string ErrorCodeTagName = "job.error_code";
 
+        public const string FailureDetailTagName = "detail";
+
+        public const string ExceptionTypeAttribute = "exception.type";
+
+        public const string ExceptionMessageAttribute = "exception.message";
+
         public static void RecordJobIdentity(Activity? activity, Guid runId, int seq)
         {
             activity?.SetTag(RunIdTagName, runId.ToString());
@@ -209,7 +215,7 @@ public sealed class Telemetry : IDisposable
         }
 
         public static void RecordHandledFailure(string reason, string detail) =>
-            Activity.Current?.AddEvent(new ActivityEvent(reason, tags: new ActivityTagsCollection { { "detail", detail } }));
+            Activity.Current?.AddEvent(new ActivityEvent(reason, tags: new ActivityTagsCollection { { FailureDetailTagName, detail } }));
 
         public static void RecordEvent(string name, ActivityTagsCollection tags) =>
             Activity.Current?.AddEvent(new ActivityEvent(name, tags: tags));
@@ -219,8 +225,8 @@ public sealed class Telemetry : IDisposable
         {
             Activity.Current?.SetStatus(ActivityStatusCode.Error, exception.Message);
             var eventTags = tags ?? new ActivityTagsCollection();
-            eventTags["exception.type"] = exception.GetType().FullName;
-            eventTags["exception.message"] = exception.Message;
+            eventTags[ExceptionTypeAttribute] = exception.GetType().FullName;
+            eventTags[ExceptionMessageAttribute] = exception.Message;
             Activity.Current?.AddEvent(new ActivityEvent(name, tags: eventTags));
         }
     }

@@ -4,6 +4,6 @@ using System.Text.Json.Serialization;
 
 public sealed record PsnDrmContent
 {
-    [JsonPropertyName("contentSize")]
+    [JsonPropertyName(PsnJsonNames.ContentSize)]
     public long? ContentSize { get; init; }
 }

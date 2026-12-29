@@ -9,10 +9,6 @@ public sealed class LibraryRepository
 {
     internal static readonly JsonSerializerOptions BatchFormat = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
 
-    private const string IdentitySubParameter = CuratorSqlParameters.IdentitySub;
-
-    private const string BatchParameter = CuratorSqlParameters.Batch;
-
     private const string UpsertEntriesSql = $"""
         INSERT INTO library_entries (
             identity_sub, game_id, owned_edition,
@@ -71,6 +67,34 @@ public sealed class LibraryRepository
           AND e.np_communication_id = s.np_communication_id
         """;
 
+    private const string GetUnmatchedGameIdsSql = """
+        SELECT game_id FROM library_entries
+        WHERE identity_sub = @identity_sub AND game_id = ANY(@game_ids::uuid[]) AND np_communication_id IS NULL
+        """;
+
+    private const string GetGamesForContinuationSql = """
+        SELECT le.game_id, g.canonical_title, le.product_id, le.title_id,
+               EXISTS (
+                   SELECT 1 FROM library_entry_platforms lep
+                   WHERE lep.identity_sub = le.identity_sub AND lep.game_id = le.game_id
+                     AND lep.platform = @ps5_platform
+               ) AS native_ps5
+        FROM library_entries le
+        JOIN games g ON g.game_id = le.game_id
+        WHERE le.identity_sub = @identity_sub AND le.game_id = ANY(@game_ids::uuid[])
+        """;
+
+    private const string SetTrophyMatchSql = """
+        UPDATE library_entries
+        SET np_communication_id = @np_communication_id,
+            trophy_match_method = @method,
+            trophy_match_attempted_at = now(),
+            trophy_percent_completed = @percent_completed,
+            trophy_progress_fetched_at = CASE WHEN @percent_completed::smallint IS NULL
+                THEN trophy_progress_fetched_at ELSE now() END
+        WHERE identity_sub = @identity_sub AND game_id = @game_id
+        """;
+
     private readonly DbDataSource _dataSource;
 
     public LibraryRepository(DbDataSource dataSource) => _dataSource = dataSource;
@@ -89,8 +113,8 @@ public sealed class LibraryRepository
         await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
         await using var cmd = connection.CreateCommand();
         cmd.CommandText = UpsertDownloadSizesSql;
-        cmd.AddParam(IdentitySubParameter, identitySub);
-        cmd.AddParam(BatchParameter, batch);
+        cmd.AddParam(CuratorSqlParameters.IdentitySub, identitySub);
+        cmd.AddParam(CuratorSqlParameters.Batch, batch);
         return await cmd.ExecuteNonQueryAsync(cancellationToken);
     }
 
@@ -120,24 +144,24 @@ public sealed class LibraryRepository
         await using (var cmd = connection.CreateCommand())
         {
             cmd.CommandText = UpsertEntriesSql;
-            cmd.AddParam(IdentitySubParameter, identitySub);
-            cmd.AddParam(BatchParameter, batch);
+            cmd.AddParam(CuratorSqlParameters.IdentitySub, identitySub);
+            cmd.AddParam(CuratorSqlParameters.Batch, batch);
             await cmd.ExecuteNonQueryAsync(cancellationToken);
         }
 
         await using (var cmd = connection.CreateCommand())
         {
             cmd.CommandText = DeleteUnownedPlatformsSql;
-            cmd.AddParam(IdentitySubParameter, identitySub);
-            cmd.AddParam(BatchParameter, batch);
+            cmd.AddParam(CuratorSqlParameters.IdentitySub, identitySub);
+            cmd.AddParam(CuratorSqlParameters.Batch, batch);
             await cmd.ExecuteNonQueryAsync(cancellationToken);
         }
 
         await using (var cmd = connection.CreateCommand())
         {
             cmd.CommandText = InsertOwnedPlatformsSql;
-            cmd.AddParam(IdentitySubParameter, identitySub);
-            cmd.AddParam(BatchParameter, batch);
+            cmd.AddParam(CuratorSqlParameters.IdentitySub, identitySub);
+            cmd.AddParam(CuratorSqlParameters.Batch, batch);
             await cmd.ExecuteNonQueryAsync(cancellationToken);
         }
     }
@@ -155,11 +179,8 @@ public sealed class LibraryRepository
 
         await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
         await using var cmd = connection.CreateCommand();
-        cmd.CommandText = """
-            SELECT game_id FROM library_entries
-            WHERE identity_sub = @identity_sub AND game_id = ANY(@game_ids::uuid[]) AND np_communication_id IS NULL
-            """;
-        cmd.AddParam(IdentitySubParameter, identitySub);
+        cmd.CommandText = GetUnmatchedGameIdsSql;
+        cmd.AddParam(CuratorSqlParameters.IdentitySub, identitySub);
         cmd.AddParam(CuratorSqlParameters.GameIds, gameIds.ToArray());
 
         await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
@@ -184,30 +205,20 @@ public sealed class LibraryRepository
 
         await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
         await using var cmd = connection.CreateCommand();
-        cmd.CommandText = """
-            SELECT le.game_id, g.canonical_title, le.product_id, le.title_id,
-                   EXISTS (
-                       SELECT 1 FROM library_entry_platforms lep
-                       WHERE lep.identity_sub = le.identity_sub AND lep.game_id = le.game_id
-                         AND lep.platform = @ps5_platform
-                   ) AS native_ps5
-            FROM library_entries le
-            JOIN games g ON g.game_id = le.game_id
-            WHERE le.identity_sub = @identity_sub AND le.game_id = ANY(@game_ids::uuid[])
-            """;
+        cmd.CommandText = GetGamesForContinuationSql;
         cmd.AddParam(CuratorSqlParameters.Ps5Platform, TitlePlatform.Ps5);
-        cmd.AddParam(IdentitySubParameter, identitySub);
+        cmd.AddParam(CuratorSqlParameters.IdentitySub, identitySub);
         cmd.AddParam(CuratorSqlParameters.GameIds, gameIds.ToArray());
 
         await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
             games.Add(new ContinuationGame(
-                reader.GetGuid(0),
-                reader.GetString(1),
-                reader.IsDBNull(2) ? null : reader.GetString(2),
-                reader.IsDBNull(3) ? null : reader.GetString(3),
-                reader.GetBoolean(4)));
+                reader.GetGuid(ContinuationGameColumns.GameId),
+                reader.GetString(ContinuationGameColumns.CanonicalTitle),
+                reader.IsDBNull(ContinuationGameColumns.ProductId) ? null : reader.GetString(ContinuationGameColumns.ProductId),
+                reader.IsDBNull(ContinuationGameColumns.TitleId) ? null : reader.GetString(ContinuationGameColumns.TitleId),
+                reader.GetBoolean(ContinuationGameColumns.NativePs5)));
         }
 
         return games;
@@ -223,20 +234,11 @@ public sealed class LibraryRepository
     {
         await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
         await using var cmd = connection.CreateCommand();
-        cmd.CommandText = """
-            UPDATE library_entries
-            SET np_communication_id = @np_communication_id,
-                trophy_match_method = @method,
-                trophy_match_attempted_at = now(),
-                trophy_percent_completed = @percent_completed,
-                trophy_progress_fetched_at = CASE WHEN @percent_completed::smallint IS NULL
-                    THEN trophy_progress_fetched_at ELSE now() END
-            WHERE identity_sub = @identity_sub AND game_id = @game_id
-            """;
+        cmd.CommandText = SetTrophyMatchSql;
         cmd.AddParam(CuratorSqlParameters.NpCommunicationId, npCommunicationId);
         cmd.AddParam(CuratorSqlParameters.Method, method);
         cmd.AddParam(CuratorSqlParameters.PercentCompleted, percentCompleted);
-        cmd.AddParam(IdentitySubParameter, identitySub);
+        cmd.AddParam(CuratorSqlParameters.IdentitySub, identitySub);
         cmd.AddParam(CuratorSqlParameters.GameId, gameId);
         await cmd.ExecuteNonQueryAsync(cancellationToken);
     }
@@ -258,8 +260,8 @@ public sealed class LibraryRepository
         await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
         await using var cmd = connection.CreateCommand();
         cmd.CommandText = RefreshTrophyProgressSql;
-        cmd.AddParam(IdentitySubParameter, identitySub);
-        cmd.AddParam(BatchParameter, JsonSerializer.Serialize(rows, BatchFormat));
+        cmd.AddParam(CuratorSqlParameters.IdentitySub, identitySub);
+        cmd.AddParam(CuratorSqlParameters.Batch, JsonSerializer.Serialize(rows, BatchFormat));
         return await cmd.ExecuteNonQueryAsync(cancellationToken);
     }
 
@@ -269,4 +271,13 @@ public sealed class LibraryRepository
             Platforms = [.. alreadySeen.Platforms.Union(next.Platforms, StringComparer.Ordinal)],
             IsActive = alreadySeen.IsActive || next.IsActive,
         };
+
+    private static class ContinuationGameColumns
+    {
+        public const int GameId = 0;
+        public const int CanonicalTitle = 1;
+        public const int ProductId = 2;
+        public const int TitleId = 3;
+        public const int NativePs5 = 4;
+    }
 }

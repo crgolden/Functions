@@ -4,13 +4,13 @@ using System.Text.Json.Serialization;
 
 public sealed record PsnConceptMeta
 {
-    [JsonPropertyName("conceptId")]
+    [JsonPropertyName(PsnJsonNames.ConceptId)]
     public string? ConceptId { get; init; }
 
-    [JsonPropertyName("name")]
+    [JsonPropertyName(PsnJsonNames.Name)]
     public string? Name { get; init; }
 
-    [JsonPropertyName("iconUrl")]
+    [JsonPropertyName(PsnJsonNames.IconUrl)]
     [JsonConverter(typeof(AbsoluteUriConverter))]
     public Uri? IconUrl { get; init; }
 }

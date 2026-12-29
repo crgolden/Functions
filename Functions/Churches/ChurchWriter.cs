@@ -30,11 +30,7 @@ public sealed class ChurchWriter
     internal const int ServiceScheduleDescriptionMaxLength = 200;
     internal const string LockResourceParam = "@LockResource";
 
-    private const string ChurchIdParam = ChurchSqlParameters.ChurchId;
-    private const string NameParam = ChurchSqlParameters.Name;
     private const string MissingChurchFieldMessage = "A church record requires this field.";
-    private const string RowsParam = ChurchSqlParameters.Rows;
-    private const string SourcesParam = ChurchSqlParameters.Sources;
     private const string CrawlSourceLockPrefix = "churchwriter:crawl-source:";
 
     private const string LockCrawlSourceAndReadChurchIdSql = """
@@ -76,6 +72,63 @@ public sealed class ChurchWriter
         FROM OPENJSON(@Rows)
         WITH ([Id] UNIQUEIDENTIFIER, [Name] NVARCHAR (200), [Street] NVARCHAR (200), [City] NVARCHAR (100), [State] NCHAR (2), [Zip] NVARCHAR (10), [Latitude] FLOAT, [Longitude] FLOAT) AS [Row];
         """;
+
+    private const string InsertChurchSql = """
+        INSERT INTO [dbo].[Churches]
+            ([Id], [CanonicalName], [Slug], [Latitude], [Longitude], [Street], [City], [State], [Zip],
+             [PhoneNumber], [Website], [EmailAddress], [DenominationId], [WorshipStyle], [PrimaryLanguage],
+             [AcceptsLGBTQ], [WheelchairAccessible], [HasNursery], [HasYouthProgram],
+             [ConfidenceScore], [CreatedAt], [UpdatedAt], [IsActive])
+        VALUES (@Id, @Name, @Slug, @Lat, @Lng, @Street, @City, @State, @Zip,
+                @Phone, @Website, @Email, @Denom, @Ws, @Lang, @Lgbtq, @Wa, @Nursery, @Youth, @Score, @Now, @Now, 1)
+        """;
+
+    private const string LinkCrawlSourceSql = "UPDATE [dbo].[CrawlSources] SET [ChurchId] = @ChurchId WHERE [Id] = @Id";
+
+    private const string UpdateChurchSql = """
+        UPDATE [dbo].[Churches]
+        SET [CanonicalName] = @Name, [Slug] = @Slug, [Latitude] = @Lat, [Longitude] = @Lng,
+            [Street] = @Street, [City] = @City, [State] = @State, [Zip] = @Zip,
+            [PhoneNumber] = @Phone, [Website] = @Website, [EmailAddress] = @Email,
+            [DenominationId] = @Denom, [WorshipStyle] = @Ws, [PrimaryLanguage] = @Lang, [AcceptsLGBTQ] = @Lgbtq,
+            [WheelchairAccessible] = @Wa, [HasNursery] = @Nursery, [HasYouthProgram] = @Youth,
+            [ConfidenceScore] = @Score, [UpdatedAt] = @Now
+        WHERE [Id] = @Id
+        """;
+
+    private const string UpdateChurchCoordinatesSql = """
+        UPDATE [dbo].[Churches]
+        SET [Latitude] = @Lat, [Longitude] = @Lng, [UpdatedAt] = @Now
+        WHERE [Id] = @Id
+        """;
+
+    private const string UpdateCampusCoordinatesSql = """
+        UPDATE [dbo].[Campuses]
+        SET [Latitude] = @Lat, [Longitude] = @Lng, [UpdatedAt] = @Now
+        WHERE [Id] = @Id
+        """;
+
+    private const string CountCrawlSourcesByUrlSql = """
+        SELECT COUNT(1) FROM [dbo].[CrawlSources]
+        WHERE [UrlHash] = CAST(HASHBYTES('SHA2_256', @Url) AS BINARY (32)) AND [Url] = @Url
+        """;
+
+    private const string InsertCrawlSourceSql = """
+        INSERT INTO [dbo].[CrawlSources] ([Id], [ChurchId], [Url], [LastStatus], [CreatedAt], [UpdatedAt])
+        VALUES (@Id, @ChurchId, @Url, 0, @Now, @Now)
+        """;
+
+    private const string DenominationIdByNameSql = "SELECT [Id] FROM [dbo].[Denominations] WHERE [Name] = @Name";
+
+    private const string CountDuplicateChurchesSql = """
+        SELECT COUNT(1) FROM [dbo].[Churches]
+        WHERE [CanonicalName] = @Name AND [City] = @City AND [State] = @State
+          AND [Latitude] = @Lat AND [Longitude] = @Lng
+        """;
+
+    private const string CountOtherChurchesBySlugSql = "SELECT COUNT(1) FROM [dbo].[Churches] WHERE [Slug] = @Slug AND [Id] <> @ExcludeId";
+
+    private const int FirstSlugCollisionSuffix = 2;
 
     private static readonly ConcurrentDictionary<string, Guid> DenominationIdsByName = new(StringComparer.Ordinal);
     private static readonly JsonSerializerOptions ChildRowFormat = new();
@@ -130,22 +183,14 @@ public sealed class ChurchWriter
 
                 await using var insertCmd = _dbConnection.CreateCommand();
                 insertCmd.Transaction = tx;
-                insertCmd.CommandText = """
-                    INSERT INTO [dbo].[Churches]
-                        ([Id], [CanonicalName], [Slug], [Latitude], [Longitude], [Street], [City], [State], [Zip],
-                         [PhoneNumber], [Website], [EmailAddress], [DenominationId], [WorshipStyle], [PrimaryLanguage],
-                         [AcceptsLGBTQ], [WheelchairAccessible], [HasNursery], [HasYouthProgram],
-                         [ConfidenceScore], [CreatedAt], [UpdatedAt], [IsActive])
-                    VALUES (@Id, @Name, @Slug, @Lat, @Lng, @Street, @City, @State, @Zip,
-                            @Phone, @Website, @Email, @Denom, @Ws, @Lang, @Lgbtq, @Wa, @Nursery, @Youth, @Score, @Now, @Now, 1)
-                    """;
+                insertCmd.CommandText = InsertChurchSql;
                 BindAll(insertCmd, churchId, req, fields);
                 await insertCmd.ExecuteNonQueryAsync(ct);
 
                 await using var linkCmd = _dbConnection.CreateCommand();
                 linkCmd.Transaction = tx;
-                linkCmd.CommandText = "UPDATE [dbo].[CrawlSources] SET [ChurchId] = @ChurchId WHERE [Id] = @Id";
-                linkCmd.AddParam(ChurchIdParam, churchId);
+                linkCmd.CommandText = LinkCrawlSourceSql;
+                linkCmd.AddParam(ChurchSqlParameters.ChurchId, churchId);
                 linkCmd.AddParam(ChurchSqlParameters.Id, req.CrawlSourceId);
                 await linkCmd.ExecuteNonQueryAsync(ct);
 
@@ -160,16 +205,7 @@ public sealed class ChurchWriter
             {
                 await using var updateCmd = _dbConnection.CreateCommand();
                 updateCmd.Transaction = tx;
-                updateCmd.CommandText = """
-                    UPDATE [dbo].[Churches]
-                    SET [CanonicalName] = @Name, [Slug] = @Slug, [Latitude] = @Lat, [Longitude] = @Lng,
-                        [Street] = @Street, [City] = @City, [State] = @State, [Zip] = @Zip,
-                        [PhoneNumber] = @Phone, [Website] = @Website, [EmailAddress] = @Email,
-                        [DenominationId] = @Denom, [WorshipStyle] = @Ws, [PrimaryLanguage] = @Lang, [AcceptsLGBTQ] = @Lgbtq,
-                        [WheelchairAccessible] = @Wa, [HasNursery] = @Nursery, [HasYouthProgram] = @Youth,
-                        [ConfidenceScore] = @Score, [UpdatedAt] = @Now
-                    WHERE [Id] = @Id
-                    """;
+                updateCmd.CommandText = UpdateChurchSql;
                 BindAll(updateCmd, churchId, req, fields);
                 await updateCmd.ExecuteNonQueryAsync(ct);
 
@@ -204,11 +240,7 @@ public sealed class ChurchWriter
         int affected;
         await using (var cmd = _dbConnection.CreateCommand())
         {
-            cmd.CommandText = """
-                UPDATE [dbo].[Churches]
-                SET [Latitude] = @Lat, [Longitude] = @Lng, [UpdatedAt] = @Now
-                WHERE [Id] = @Id
-                """;
+            cmd.CommandText = UpdateChurchCoordinatesSql;
             cmd.AddParam(ChurchSqlParameters.Lat, lat);
             cmd.AddParam(ChurchSqlParameters.Lng, lng);
             cmd.AddParam(ChurchSqlParameters.Now, DateTimeOffset.UtcNow);
@@ -232,11 +264,7 @@ public sealed class ChurchWriter
         }
 
         await using var cmd = _dbConnection.CreateCommand();
-        cmd.CommandText = """
-            UPDATE [dbo].[Campuses]
-            SET [Latitude] = @Lat, [Longitude] = @Lng, [UpdatedAt] = @Now
-            WHERE [Id] = @Id
-            """;
+        cmd.CommandText = UpdateCampusCoordinatesSql;
         cmd.AddParam(ChurchSqlParameters.Lat, lat);
         cmd.AddParam(ChurchSqlParameters.Lng, lng);
         cmd.AddParam(ChurchSqlParameters.Now, DateTimeOffset.UtcNow);
@@ -293,7 +321,7 @@ public sealed class ChurchWriter
     {
         cmd.AddParam(ChurchSqlParameters.Id, id);
         cmd.AddParam(ChurchSqlParameters.Denom, fields.DenominationId);
-        cmd.AddParam(NameParam, (object?)req.CanonicalName ?? DBNull.Value);
+        cmd.AddParam(ChurchSqlParameters.Name, (object?)req.CanonicalName ?? DBNull.Value);
         cmd.AddParam(ChurchSqlParameters.Slug, fields.Slug);
         cmd.AddParam(ChurchSqlParameters.Lat, fields.Lat);
         cmd.AddParam(ChurchSqlParameters.Lng, fields.Lng);
@@ -370,7 +398,7 @@ public sealed class ChurchWriter
             .Select(a => new ChurchAttributeRow(Guid.CreateVersion7(DateTimeOffset.UtcNow), a.Key, a.Value, a.Source, a.Confidence))
             .ToList();
         await using var cmd = ChildRowsCommand(tx, ReplaceAttributesSql, churchId, now, rows);
-        cmd.AddParam(SourcesParam, JsonSerializer.Serialize(sources, ChildRowFormat));
+        cmd.AddParam(ChurchSqlParameters.Sources, JsonSerializer.Serialize(sources, ChildRowFormat));
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
@@ -384,7 +412,7 @@ public sealed class ChurchWriter
         var rows = new List<ServiceScheduleRow>();
         foreach (var schedule in schedules)
         {
-            if (schedule.DayOfWeek <= 6 && TimeOnly.TryParse(schedule.StartTime, CultureInfo.InvariantCulture, out var time))
+            if (schedule.DayOfWeek <= ServiceScheduleBuilder.MaxDayOfWeek && TimeOnly.TryParse(schedule.StartTime, CultureInfo.InvariantCulture, out var time))
             {
                 rows.Add(new ServiceScheduleRow(Guid.CreateVersion7(DateTimeOffset.UtcNow), schedule.DayOfWeek, time.ToTimeSpan(), schedule.Description));
             }
@@ -453,9 +481,9 @@ public sealed class ChurchWriter
         var cmd = _dbConnection.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = replaceSql;
-        cmd.AddParam(ChurchIdParam, churchId);
+        cmd.AddParam(ChurchSqlParameters.ChurchId, churchId);
         cmd.AddParam(ChurchSqlParameters.Now, now);
-        cmd.AddParam(RowsParam, JsonSerializer.Serialize(rows, ChildRowFormat));
+        cmd.AddParam(ChurchSqlParameters.Rows, JsonSerializer.Serialize(rows, ChildRowFormat));
         return cmd;
     }
 
@@ -469,10 +497,7 @@ public sealed class ChurchWriter
 
         await using var existsCmd = _dbConnection.CreateCommand();
         existsCmd.Transaction = tx;
-        existsCmd.CommandText = """
-            SELECT COUNT(1) FROM [dbo].[CrawlSources]
-            WHERE [UrlHash] = CAST(HASHBYTES('SHA2_256', @Url) AS BINARY (32)) AND [Url] = @Url
-            """;
+        existsCmd.CommandText = CountCrawlSourcesByUrlSql;
         existsCmd.AddParam(ChurchSqlParameters.Url, url);
         if (await existsCmd.ExecuteScalarAsync(ct) is > 0)
         {
@@ -481,12 +506,9 @@ public sealed class ChurchWriter
 
         await using var insertCmd = _dbConnection.CreateCommand();
         insertCmd.Transaction = tx;
-        insertCmd.CommandText = """
-            INSERT INTO [dbo].[CrawlSources] ([Id], [ChurchId], [Url], [LastStatus], [CreatedAt], [UpdatedAt])
-            VALUES (@Id, @ChurchId, @Url, 0, @Now, @Now)
-            """;
+        insertCmd.CommandText = InsertCrawlSourceSql;
         insertCmd.AddParam(ChurchSqlParameters.Id, Guid.CreateVersion7(DateTimeOffset.UtcNow));
-        insertCmd.AddParam(ChurchIdParam, churchId);
+        insertCmd.AddParam(ChurchSqlParameters.ChurchId, churchId);
         insertCmd.AddParam(ChurchSqlParameters.Url, url);
         insertCmd.AddParam(ChurchSqlParameters.Now, now);
         await insertCmd.ExecuteNonQueryAsync(ct);
@@ -501,7 +523,7 @@ public sealed class ChurchWriter
     private async Task<string> GenerateUniqueSlugAsync(DbTransaction tx, string baseSlug, Guid churchId, CancellationToken ct)
     {
         var candidate = baseSlug;
-        var suffix = 2;
+        var suffix = FirstSlugCollisionSuffix;
         while (await SlugExistsAsync(tx, candidate, churchId, ct))
         {
             candidate = $"{baseSlug}-{suffix}";
@@ -525,8 +547,8 @@ public sealed class ChurchWriter
 
         await using var cmd = _dbConnection.CreateCommand();
         cmd.Transaction = tx;
-        cmd.CommandText = "SELECT [Id] FROM [dbo].[Denominations] WHERE [Name] = @Name";
-        cmd.AddParam(NameParam, name);
+        cmd.CommandText = DenominationIdByNameSql;
+        cmd.AddParam(ChurchSqlParameters.Name, name);
         if (await cmd.ExecuteScalarAsync(ct) is not Guid denominationId)
         {
             return null;
@@ -540,12 +562,8 @@ public sealed class ChurchWriter
     {
         await using var cmd = _dbConnection.CreateCommand();
         cmd.Transaction = tx;
-        cmd.CommandText = """
-            SELECT COUNT(1) FROM [dbo].[Churches]
-            WHERE [CanonicalName] = @Name AND [City] = @City AND [State] = @State
-              AND [Latitude] = @Lat AND [Longitude] = @Lng
-            """;
-        cmd.AddParam(NameParam, (object?)req.CanonicalName ?? DBNull.Value);
+        cmd.CommandText = CountDuplicateChurchesSql;
+        cmd.AddParam(ChurchSqlParameters.Name, (object?)req.CanonicalName ?? DBNull.Value);
         cmd.AddParam(ChurchSqlParameters.City, (object?)req.City ?? DBNull.Value);
         cmd.AddParam(ChurchSqlParameters.State, (object?)req.State ?? DBNull.Value);
         cmd.AddParam(ChurchSqlParameters.Lat, lat);
@@ -558,7 +576,7 @@ public sealed class ChurchWriter
     {
         await using var cmd = _dbConnection.CreateCommand();
         cmd.Transaction = tx;
-        cmd.CommandText = "SELECT COUNT(1) FROM [dbo].[Churches] WHERE [Slug] = @Slug AND [Id] <> @ExcludeId";
+        cmd.CommandText = CountOtherChurchesBySlugSql;
         cmd.AddParam(ChurchSqlParameters.Slug, slug);
         cmd.AddParam(ChurchSqlParameters.ExcludeId, excludeChurchId);
         var result = await cmd.ExecuteScalarAsync(ct);

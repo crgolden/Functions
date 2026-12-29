@@ -5,22 +5,22 @@ using System.Text.Json.Serialization;
 
 public sealed record RawgSearchResult
 {
-    [JsonPropertyName("id")]
+    [JsonPropertyName(RawgJsonNames.Id)]
     public int? Id { get; init; }
 
-    [JsonPropertyName("name")]
+    [JsonPropertyName(RawgJsonNames.Name)]
     public string? Name { get; init; }
 
-    [JsonPropertyName("released")]
+    [JsonPropertyName(RawgJsonNames.Released)]
     public string? Released { get; init; }
 
-    [JsonPropertyName("metacritic")]
+    [JsonPropertyName(RawgJsonNames.Metacritic)]
     public double? Metacritic { get; init; }
 
-    [JsonPropertyName("esrb_rating")]
+    [JsonPropertyName(RawgJsonNames.EsrbRating)]
     public RawgNamed? EsrbRating { get; init; }
 
-    [JsonPropertyName("platforms")]
+    [JsonPropertyName(RawgJsonNames.Platforms)]
     [AllowNull]
     public IReadOnlyList<RawgSearchPlatformEntry> Platforms { get => field; init => field = value ?? []; } = [];
 }

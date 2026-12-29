@@ -5,10 +5,10 @@ using System.Text.Json.Serialization;
 
 public sealed record PsnTitleTrophyTitles
 {
-    [JsonPropertyName("npTitleId")]
+    [JsonPropertyName(PsnJsonNames.NpTitleId)]
     public string? NpTitleId { get; init; }
 
-    [JsonPropertyName("trophyTitles")]
+    [JsonPropertyName(PsnJsonNames.TrophyTitles)]
     [AllowNull]
     public IReadOnlyList<PsnTrophyTitle> TrophyTitles { get => field; init => field = value ?? []; } = [];
 }

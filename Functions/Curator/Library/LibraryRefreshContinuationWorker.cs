@@ -31,7 +31,7 @@ public sealed class LibraryRefreshContinuationWorker
     public Task Run(
         [ServiceBusTrigger(
             LibraryRefreshQueuePublisher.ContinuationQueue,
-            Connection = "ServiceBusConnection",
+            Connection = TriggerSettings.ServiceBusConnection,
             AutoCompleteMessages = false)]
         ServiceBusReceivedMessage message,
         ServiceBusMessageActions messageActions,

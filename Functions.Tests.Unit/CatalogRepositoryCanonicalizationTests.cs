@@ -226,7 +226,7 @@ public sealed class CatalogRepositoryCanonicalizationTests
         Assert.Equal(lowercasedTitle, lockCommand.Parameters[CuratorSqlParameters.LockKey].Value);
         Assert.NotNull(lockCommand.Transaction);
         var transaction = Assert.IsType<FakeDbTransaction>(lockCommand.Transaction);
-        Assert.Equal(1, transaction.CommitCount);
+        Assert.Equal(ElementCountConstants.Single, transaction.CommitCount);
     }
 
     [Fact]
@@ -268,7 +268,7 @@ public sealed class CatalogRepositoryCanonicalizationTests
             TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(1, dataSource.ConnectionsCreated);
+        Assert.Equal(ElementCountConstants.Single, dataSource.ConnectionsCreated);
     }
 
     private static Predicate<FakeDbCommand> Executed(string sqlFragment) =>

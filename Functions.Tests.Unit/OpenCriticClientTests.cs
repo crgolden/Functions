@@ -130,7 +130,7 @@ public sealed class OpenCriticClientTests
     public async Task FetchPlatformGamesAsync_StopsOnAShortPageAndResetsTheCursor()
     {
         // Arrange
-        var handler = StubHttpMessageHandler.Returns(Json(HttpStatusCode.OK, Page(1)));
+        var handler = StubHttpMessageHandler.Returns(Json(HttpStatusCode.OK, Page(ShortPageGameCount)));
         var client = NewClient(handler);
 
         // Act
@@ -141,7 +141,7 @@ public sealed class OpenCriticClientTests
 
         // Assert
         var game = Assert.Single(result.Games);
-        Assert.Equal(0, game.OcGameId);
+        Assert.Equal(ElementCountConstants.None, game.OcGameId);
         Assert.True(result.Exhausted);
         Assert.Equal(CursorResetToTheStart, result.NextSkip);
     }

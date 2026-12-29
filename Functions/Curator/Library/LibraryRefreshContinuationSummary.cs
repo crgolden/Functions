@@ -6,30 +6,30 @@ using JetBrains.Annotations;
 [UsedImplicitly(ImplicitUseTargetFlags.WithMembers)]
 public sealed record LibraryRefreshContinuationSummary
 {
-    [JsonPropertyName("rawg_enriched_titles")]
+    [JsonPropertyName(LibraryJsonNames.RawgEnrichedTitles)]
     public IReadOnlyList<string> RawgEnrichedTitles { get; init; } = [];
 
-    [JsonPropertyName("opencritic_enriched_titles")]
+    [JsonPropertyName(LibraryJsonNames.OpencriticEnrichedTitles)]
     public IReadOnlyList<string> OpenCriticEnrichedTitles { get; init; } = [];
 
-    [JsonPropertyName("opencritic_topup_incomplete")]
+    [JsonPropertyName(LibraryJsonNames.OpencriticTopupIncomplete)]
     public bool OpenCriticTopupIncomplete { get; init; }
 
-    [JsonPropertyName("stopped_reason")]
+    [JsonPropertyName(LibraryJsonNames.StoppedReason)]
     public required string StoppedReason { get; init; }
 
-    [JsonPropertyName("rate_limited_provider")]
+    [JsonPropertyName(LibraryJsonNames.RateLimitedProvider)]
     public string? RateLimitedProvider { get; init; }
 
-    [JsonPropertyName("retry_after_seconds")]
+    [JsonPropertyName(LibraryJsonNames.RetryAfterSeconds)]
     public double RetryAfterSeconds { get; init; }
 
-    [JsonPropertyName("remaining_count")]
+    [JsonPropertyName(LibraryJsonNames.RemainingCount)]
     public int RemainingCount { get; init; }
 
-    [JsonPropertyName("rejected_providers")]
+    [JsonPropertyName(LibraryJsonNames.RejectedProviders)]
     public IReadOnlyList<string> RejectedProviders { get; init; } = [];
 
-    [JsonPropertyName("unavailable_providers")]
+    [JsonPropertyName(LibraryJsonNames.UnavailableProviders)]
     public IReadOnlyList<string> UnavailableProviders { get; init; } = [];
 }

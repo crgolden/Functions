@@ -4,6 +4,6 @@ using System.Text.Json.Serialization;
 
 public sealed record StoreLocalizedGenre
 {
-    [JsonPropertyName("value")]
+    [JsonPropertyName(StoreJsonNames.Value)]
     public string? Value { get; init; }
 }

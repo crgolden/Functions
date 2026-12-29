@@ -36,7 +36,7 @@ public sealed class ConfidenceWorkerTests
     {
         // Arrange
         var churchId = Guid.CreateVersion7(DateTimeOffset.UtcNow);
-        var attributeCount = Random.Shared.Next(1, 50);
+        var attributeCount = Generated.NewCount();
         var connection = new FakeDbConnection();
         connection.Enqueue(FakeDbCommand.WithReader(PopulatedChurchTable(attributeCount)));
         var worker = new ConfidenceWorker(connection);
@@ -73,9 +73,9 @@ public sealed class ConfidenceWorkerTests
         // Arrange
         var churchId = Guid.CreateVersion7(DateTimeOffset.UtcNow);
         var canonicalName = Generated.NewChurchName();
-        var attributeCount = Random.Shared.Next(1, 50);
+        var attributeCount = Generated.NewCount();
         var expectedScore = ConfidenceScoreCalculator.Calculate(
-            new ConfidenceInputs(canonicalName, null, null, null, 0, 0, null, null, null, false, 0, null),
+            new ConfidenceInputs(canonicalName, null, null, null, default, default, null, null, null, false, default, null),
             attributeCount);
         var connection = new FakeDbConnection();
         connection.Enqueue(FakeDbCommand.WithReader(SparseChurchTable(canonicalName, DBNull.Value, attributeCount)));
@@ -95,9 +95,9 @@ public sealed class ConfidenceWorkerTests
         var churchId = Guid.CreateVersion7(DateTimeOffset.UtcNow);
         var canonicalName = Generated.NewChurchName();
         var lastVerifiedAt = Generated.NewUtcTimestamp();
-        var noAttributes = 0;
+        const int noAttributes = 0;
         var expectedScore = ConfidenceScoreCalculator.Calculate(
-            new ConfidenceInputs(canonicalName, null, null, null, 0, 0, null, null, null, false, 0, lastVerifiedAt),
+            new ConfidenceInputs(canonicalName, null, null, null, default, default, null, null, null, false, default, lastVerifiedAt),
             noAttributes);
         var connection = new FakeDbConnection();
         connection.Enqueue(FakeDbCommand.WithReader(SparseChurchTable(canonicalName, lastVerifiedAt, noAttributes)));
@@ -116,9 +116,9 @@ public sealed class ConfidenceWorkerTests
         // Arrange
         var churchId = Guid.CreateVersion7(DateTimeOffset.UtcNow);
         var canonicalName = Generated.NewChurchName();
-        var noAttributes = 0;
+        const int noAttributes = 0;
         var expectedScore = ConfidenceScoreCalculator.Calculate(
-            new ConfidenceInputs(canonicalName, null, null, null, 0, 0, null, null, null, false, 0, null),
+            new ConfidenceInputs(canonicalName, null, null, null, default, default, null, null, null, false, default, null),
             noAttributes);
         var connection = new FakeDbConnection();
         connection.Enqueue(FakeDbCommand.WithReader(SparseChurchTable(canonicalName, DBNull.Value, noAttributes)));
@@ -136,7 +136,7 @@ public sealed class ConfidenceWorkerTests
     {
         // Arrange
         var churchId = Guid.CreateVersion7(DateTimeOffset.UtcNow);
-        var attributeCount = Random.Shared.Next(1, 50);
+        var attributeCount = Generated.NewCount();
         var connection = new FakeDbConnection();
         connection.Enqueue(FakeDbCommand.WithReader(PopulatedChurchTable(attributeCount)));
         var worker = new ConfidenceWorker(connection);

@@ -26,6 +26,9 @@ public sealed class BulkImportJob
 
     private const string PublishedResult = "published";
     private const string SkippedResult = "skipped";
+    private const string ExistingChurchesSql = "SELECT [CanonicalName], [State] FROM [dbo].[Churches]";
+    private const string MissingBlobPathMessage = BlobPathQueryParameter + " query parameter is required.";
+    private const string BlobNotFoundPrefix = "Blob not found: ";
 
     private readonly BlobServiceClient _blobServiceClient;
     private readonly ChurchQueueSenders _senders;
@@ -46,7 +49,7 @@ public sealed class BulkImportJob
 
     [Function(nameof(BulkImportJob))]
     public async Task<HttpResponseData> Run(
-        [HttpTrigger(AuthorizationLevel.Admin, "post", Route = Route)] HttpRequestData req,
+        [HttpTrigger(AuthorizationLevel.Admin, TriggerSettings.PostMethod, Route = Route)] HttpRequestData req,
         CancellationToken cancellationToken = default)
     {
         var source = req.Query[SourceQueryParameter] ?? ChurchImportSources.Irs;
@@ -54,7 +57,7 @@ public sealed class BulkImportJob
         if (string.IsNullOrWhiteSpace(blobPath))
         {
             var bad = req.CreateResponse(HttpStatusCode.BadRequest);
-            await bad.WriteStringAsync($"{BlobPathQueryParameter} query parameter is required.", cancellationToken);
+            await bad.WriteStringAsync(MissingBlobPathMessage, cancellationToken);
             return bad;
         }
 
@@ -64,7 +67,7 @@ public sealed class BulkImportJob
         if (!exists.Value)
         {
             var notFound = req.CreateResponse(HttpStatusCode.NotFound);
-            await notFound.WriteStringAsync($"Blob not found: {blobPath}", cancellationToken);
+            await notFound.WriteStringAsync(BlobNotFoundPrefix + blobPath, cancellationToken);
             return notFound;
         }
 
@@ -92,7 +95,7 @@ public sealed class BulkImportJob
         }
 
         var sender = _senders.For(ChurchQueueNames.GeocodingRequests);
-        foreach (var batch in messages.Chunk(100))
+        foreach (var batch in messages.Chunk(ChurchQueueSenders.MaxMessagesPerBatch))
         {
             await sender.SendMessagesAsync(batch, cancellationToken);
         }
@@ -156,7 +159,7 @@ public sealed class BulkImportJob
                 Website: null,
                 EmailAddress: null,
                 WorshipStyle: NteeToWorshipStyle(ntee),
-                PrimaryLanguage: "English",
+                PrimaryLanguage: ChurchDefaults.PrimaryLanguage,
                 AcceptsLGBTQ: null,
                 WheelchairAccessible: null,
                 HasNursery: null,
@@ -222,7 +225,7 @@ public sealed class BulkImportJob
                 Website: GetOsmTag(tags, OsmTags.Website),
                 EmailAddress: GetOsmTag(tags, OsmTags.Email),
                 WorshipStyle: ChurchWorshipStyles.Unknown,
-                PrimaryLanguage: "English",
+                PrimaryLanguage: ChurchDefaults.PrimaryLanguage,
                 AcceptsLGBTQ: null,
                 WheelchairAccessible: null,
                 HasNursery: null,
@@ -303,42 +306,42 @@ public sealed class BulkImportJob
         return denomination.Trim().ToLowerInvariant() switch
         {
             OsmDenominationSlugs.RomanCatholic or OsmDenominationSlugs.Catholic => ChurchDenominations.RomanCatholic,
-            OsmDenominationSlugs.Orthodox or OsmDenominationSlugs.EasternOrthodox => "Eastern Orthodox",
-            OsmDenominationSlugs.GreekOrthodox => "Greek Orthodox",
-            OsmDenominationSlugs.CopticOrthodox => "Coptic Orthodox",
+            OsmDenominationSlugs.Orthodox or OsmDenominationSlugs.EasternOrthodox => ChurchDenominations.EasternOrthodox,
+            OsmDenominationSlugs.GreekOrthodox => ChurchDenominations.GreekOrthodox,
+            OsmDenominationSlugs.CopticOrthodox => ChurchDenominations.CopticOrthodox,
             OsmDenominationSlugs.Baptist => ChurchDenominations.Baptist,
-            OsmDenominationSlugs.SouthernBaptist => "Southern Baptist",
-            OsmDenominationSlugs.Methodist => "Methodist",
-            OsmDenominationSlugs.UnitedMethodist => "United Methodist",
+            OsmDenominationSlugs.SouthernBaptist => ChurchDenominations.SouthernBaptist,
+            OsmDenominationSlugs.Methodist => ChurchDenominations.Methodist,
+            OsmDenominationSlugs.UnitedMethodist => ChurchDenominations.UnitedMethodist,
             OsmDenominationSlugs.Lutheran => ChurchDenominations.Lutheran,
-            OsmDenominationSlugs.Presbyterian => "Presbyterian",
-            OsmDenominationSlugs.Anglican => "Anglican",
-            OsmDenominationSlugs.Episcopal or OsmDenominationSlugs.Episcopalian => "Episcopal",
-            OsmDenominationSlugs.Pentecostal => "Pentecostal",
-            OsmDenominationSlugs.AssembliesOfGod => "Assemblies of God",
-            OsmDenominationSlugs.Nondenominational or OsmDenominationSlugs.NonDenominational => "Non-denominational",
-            OsmDenominationSlugs.Evangelical => "Evangelical",
-            OsmDenominationSlugs.Reformed => "Reformed",
-            OsmDenominationSlugs.Congregational => "Congregational",
-            OsmDenominationSlugs.Adventist => "Adventist",
-            OsmDenominationSlugs.SeventhDayAdventist => "Seventh-day Adventist",
-            OsmDenominationSlugs.Mormon or OsmDenominationSlugs.LatterDaySaints => "Latter-day Saints",
-            OsmDenominationSlugs.JehovahsWitness or OsmDenominationSlugs.JehovahsWitnesses => "Jehovah's Witnesses",
-            OsmDenominationSlugs.Quaker => "Quaker",
-            OsmDenominationSlugs.Mennonite => "Mennonite",
-            OsmDenominationSlugs.Amish => "Amish",
-            OsmDenominationSlugs.Brethren => "Brethren",
-            OsmDenominationSlugs.Nazarene => "Nazarene",
-            OsmDenominationSlugs.ChurchOfChrist => "Church of Christ",
-            OsmDenominationSlugs.DisciplesOfChrist => "Disciples of Christ",
-            OsmDenominationSlugs.Wesleyan => "Wesleyan",
-            OsmDenominationSlugs.Foursquare => "Foursquare",
-            OsmDenominationSlugs.UnitarianUniversalist or OsmDenominationSlugs.Unitarian => "Unitarian Universalist",
-            OsmDenominationSlugs.SalvationArmy => "Salvation Army",
-            OsmDenominationSlugs.Apostolic => "Apostolic",
-            OsmDenominationSlugs.Holiness => "Holiness",
-            OsmDenominationSlugs.Charismatic => "Charismatic",
-            OsmDenominationSlugs.Messianic or OsmDenominationSlugs.MessianicJewish => "Messianic Jewish",
+            OsmDenominationSlugs.Presbyterian => ChurchDenominations.Presbyterian,
+            OsmDenominationSlugs.Anglican => ChurchDenominations.Anglican,
+            OsmDenominationSlugs.Episcopal or OsmDenominationSlugs.Episcopalian => ChurchDenominations.Episcopal,
+            OsmDenominationSlugs.Pentecostal => ChurchDenominations.Pentecostal,
+            OsmDenominationSlugs.AssembliesOfGod => ChurchDenominations.AssembliesOfGod,
+            OsmDenominationSlugs.Nondenominational or OsmDenominationSlugs.NonDenominational => ChurchDenominations.NonDenominational,
+            OsmDenominationSlugs.Evangelical => ChurchDenominations.Evangelical,
+            OsmDenominationSlugs.Reformed => ChurchDenominations.Reformed,
+            OsmDenominationSlugs.Congregational => ChurchDenominations.Congregational,
+            OsmDenominationSlugs.Adventist => ChurchDenominations.Adventist,
+            OsmDenominationSlugs.SeventhDayAdventist => ChurchDenominations.SeventhDayAdventist,
+            OsmDenominationSlugs.Mormon or OsmDenominationSlugs.LatterDaySaints => ChurchDenominations.LatterDaySaints,
+            OsmDenominationSlugs.JehovahsWitness or OsmDenominationSlugs.JehovahsWitnesses => ChurchDenominations.JehovahsWitnesses,
+            OsmDenominationSlugs.Quaker => ChurchDenominations.Quaker,
+            OsmDenominationSlugs.Mennonite => ChurchDenominations.Mennonite,
+            OsmDenominationSlugs.Amish => ChurchDenominations.Amish,
+            OsmDenominationSlugs.Brethren => ChurchDenominations.Brethren,
+            OsmDenominationSlugs.Nazarene => ChurchDenominations.Nazarene,
+            OsmDenominationSlugs.ChurchOfChrist => ChurchDenominations.ChurchOfChrist,
+            OsmDenominationSlugs.DisciplesOfChrist => ChurchDenominations.DisciplesOfChrist,
+            OsmDenominationSlugs.Wesleyan => ChurchDenominations.Wesleyan,
+            OsmDenominationSlugs.Foursquare => ChurchDenominations.Foursquare,
+            OsmDenominationSlugs.UnitarianUniversalist or OsmDenominationSlugs.Unitarian => ChurchDenominations.UnitarianUniversalist,
+            OsmDenominationSlugs.SalvationArmy => ChurchDenominations.SalvationArmy,
+            OsmDenominationSlugs.Apostolic => ChurchDenominations.Apostolic,
+            OsmDenominationSlugs.Holiness => ChurchDenominations.Holiness,
+            OsmDenominationSlugs.Charismatic => ChurchDenominations.Charismatic,
+            OsmDenominationSlugs.Messianic or OsmDenominationSlugs.MessianicJewish => ChurchDenominations.MessianicJewish,
             _ => null,
         };
     }
@@ -413,7 +416,7 @@ public sealed class BulkImportJob
         }
 
         var segments = name.Split(MultiValueSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        return segments.Length == 0 ? null : segments.OrderBy(s => s.Count(c => c > 127), Comparer<int>.Default).First();
+        return segments.Length == 0 ? null : segments.OrderBy(s => s.Count(c => !char.IsAscii(c)), Comparer<int>.Default).First();
     }
 
     private static string? CombineStreet(string? houseNumber, string? street)
@@ -463,7 +466,7 @@ public sealed class BulkImportJob
         }
 
         await using var cmd = _dbConnection.CreateCommand();
-        cmd.CommandText = "SELECT [CanonicalName], [State] FROM [dbo].[Churches]";
+        cmd.CommandText = ExistingChurchesSql;
         await using var reader = await cmd.ExecuteReaderAsync(ct);
         while (await reader.ReadAsync(ct))
         {

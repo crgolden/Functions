@@ -5,35 +5,35 @@ using System.Text.Json.Serialization;
 
 public sealed record StoreProductNode
 {
-    [JsonPropertyName("id")]
+    [JsonPropertyName(StoreJsonNames.Id)]
     public string? Id { get; init; }
 
-    [JsonPropertyName("name")]
+    [JsonPropertyName(StoreJsonNames.Name)]
     public string? Name { get; init; }
 
-    [JsonPropertyName("npTitleId")]
+    [JsonPropertyName(StoreJsonNames.NpTitleId)]
     public string? NpTitleId { get; init; }
 
-    [JsonPropertyName("publisherName")]
+    [JsonPropertyName(StoreJsonNames.PublisherName)]
     public string? PublisherName { get; init; }
 
-    [JsonPropertyName("releaseDate")]
+    [JsonPropertyName(StoreJsonNames.ReleaseDate)]
     [JsonConverter(typeof(UnparseableAsNullTimestampConverter))]
     public DateTimeOffset? ReleaseDate { get; init; }
 
-    [JsonPropertyName("type")]
+    [JsonPropertyName(StoreJsonNames.Type)]
     public string? Type { get; init; }
 
-    [JsonPropertyName("contentRating")]
+    [JsonPropertyName(StoreJsonNames.ContentRating)]
     public StoreContentRating? ContentRating { get; init; }
 
-    [JsonPropertyName("combinedLocalizedGenres")]
+    [JsonPropertyName(StoreJsonNames.CombinedLocalizedGenres)]
     [AllowNull]
     public IReadOnlyList<StoreLocalizedGenre> Genres { get => field; init => field = value ?? []; } = [];
 
-    [JsonPropertyName("concept")]
+    [JsonPropertyName(StoreJsonNames.Concept)]
     public StoreConcept? Concept { get; init; }
 
-    [JsonPropertyName("starRating")]
+    [JsonPropertyName(StoreJsonNames.StarRating)]
     public StoreStarRating? StarRating { get; init; }
 }

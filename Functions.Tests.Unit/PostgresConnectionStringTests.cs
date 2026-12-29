@@ -12,13 +12,13 @@ public sealed class PostgresConnectionStringTests
 
     public static TheoryData<string, SslMode> LibpqSslModeSpellings() => new()
     {
-        { LibpqDisable, SslMode.Disable },
-        { LibpqAllow, SslMode.Allow },
-        { LibpqPrefer, SslMode.Prefer },
-        { LibpqRequire, SslMode.Require },
-        { LibpqVerifyCa, SslMode.VerifyCA },
-        { LibpqVerifyFull, SslMode.VerifyFull },
-        { LibpqVerifyFull.ToUpperInvariant(), SslMode.VerifyFull },
+        { PostgresConnectionString.LibpqSslModes.Disable, SslMode.Disable },
+        { PostgresConnectionString.LibpqSslModes.Allow, SslMode.Allow },
+        { PostgresConnectionString.LibpqSslModes.Prefer, SslMode.Prefer },
+        { PostgresConnectionString.LibpqSslModes.Require, SslMode.Require },
+        { PostgresConnectionString.LibpqSslModes.VerifyCa, SslMode.VerifyCA },
+        { PostgresConnectionString.LibpqSslModes.VerifyFull, SslMode.VerifyFull },
+        { PostgresConnectionString.LibpqSslModes.VerifyFull.ToUpperInvariant(), SslMode.VerifyFull },
     };
 
     public static TheoryData<string> BlankValues() => [NewBlankRun()];
@@ -114,7 +114,7 @@ public sealed class PostgresConnectionStringTests
     {
         // Arrange
         var databaseUri =
-            $"{NewUriWithoutQuery()}?{PostgresConnectionString.SslModeParameter}={LibpqVerifyFull}&{LibpqSslRootCertParameter}={LibpqSystemRootCert}";
+            $"{NewUriWithoutQuery()}?{PostgresConnectionString.SslModeParameter}={PostgresConnectionString.LibpqSslModes.VerifyFull}&{LibpqSslRootCertParameter}={LibpqSystemRootCert}";
 
         // Act
         var normalized = PostgresConnectionString.Normalize(databaseUri);

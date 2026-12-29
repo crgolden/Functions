@@ -63,7 +63,7 @@ public sealed class StoreCategoryProductTests
         using var reread = JsonDocument.Parse(written);
         Assert.True(reread.RootElement.TryGetProperty(StoreCategoryProductFixtureConstants.SkusKey, out _));
         Assert.True(reread.RootElement.TryGetProperty(StoreCategoryProductFixtureConstants.TypeNameKey, out _));
-        var price = reread.RootElement.GetProperty(StoreCategoryProductFixtureConstants.PriceKey);
+        var price = reread.RootElement.GetProperty(StoreCategoryProduct.PriceJsonName);
         Assert.True(price.TryGetProperty(StoreCategoryProductFixtureConstants.UpsellTextKey, out _));
     }
 
@@ -146,8 +146,9 @@ public sealed class StoreCategoryProductTests
     public void Cents_ReadsThroughAThousandsSeparator()
     {
         // Arrange
-        var thousands = Random.Shared.Next(1, 10);
-        var units = Random.Shared.Next(100, 1000);
+        var thousands = Generated.NewPositiveRankGap();
+        var units = Random.Shared.Next(
+            StoreCategoryProductFixtureConstants.SmallestThreeDigitUnits, StoreCategoryProductFixtureConstants.ThousandsPlaceValue);
         var displayPrice = StoreCategoryProductFixtureConstants.CurrencyPrefix
             + thousands.ToString(CultureInfo.InvariantCulture)
             + StoreCategoryProductFixtureConstants.ThousandsSeparator
@@ -202,7 +203,7 @@ public sealed class StoreCategoryProductTests
                     [StoreMediaEntry.UrlJsonName] = coverUrl,
                 },
             },
-            [StoreCategoryProductFixtureConstants.PriceKey] = new Dictionary<string, object?>(StringComparer.Ordinal)
+            [StoreCategoryProduct.PriceJsonName] = new Dictionary<string, object?>(StringComparer.Ordinal)
             {
                 [StoreCategoryProductFixtureConstants.TypeNameKey] =
                     StoreCategoryProductFixtureConstants.PriceTypeName,

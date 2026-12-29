@@ -4,12 +4,12 @@ using System.Text.Json.Serialization;
 
 public sealed record StoreCategoryPageInfo
 {
-    [JsonPropertyName("offset")]
+    [JsonPropertyName(StoreJsonNames.Offset)]
     public int Offset { get; init; }
 
-    [JsonPropertyName("totalCount")]
+    [JsonPropertyName(StoreJsonNames.TotalCount)]
     public int TotalCount { get; init; }
 
-    [JsonPropertyName("isLast")]
+    [JsonPropertyName(StoreJsonNames.IsLast)]
     public bool IsLast { get; init; }
 }

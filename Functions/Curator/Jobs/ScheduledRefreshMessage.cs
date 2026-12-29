@@ -3,5 +3,5 @@ namespace Functions.Curator.Jobs;
 using System.Text.Json.Serialization;
 
 public sealed record ScheduledRefreshMessage(
-    [property: JsonPropertyName("identity_sub")] Guid IdentitySub,
-    [property: JsonPropertyName("scheduled_for")] DateTimeOffset ScheduledFor);
+    [property: JsonPropertyName(JobJsonNames.IdentitySub)] Guid IdentitySub,
+    [property: JsonPropertyName(JobJsonNames.ScheduledFor)] DateTimeOffset ScheduledFor);

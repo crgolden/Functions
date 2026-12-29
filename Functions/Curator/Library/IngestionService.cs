@@ -1,10 +1,13 @@
 namespace Functions.Curator.Library;
 
+using System.Globalization;
 using Functions.Curator.Psn;
 
 public sealed class IngestionService
 {
     public const string LiveSource = "curator-live";
+    private const string EntitlementWithoutIdEvent = "ingestion.entitlement-without-id";
+    private const string EntitlementWithoutIdFormat = "{0} of {1} entitlements carried no entitlementId and were not stored.";
 
     private readonly IPsnLibraryClient _libraryClient;
     private readonly EntitlementPullRepository _repository;
@@ -41,8 +44,8 @@ public sealed class IngestionService
         if (skipped > 0)
         {
             Telemetry.Tracing.RecordHandledFailure(
-                "ingestion.entitlement-without-id",
-                $"{skipped} of {entitlements.Count} entitlements carried no entitlementId and were not stored.");
+                EntitlementWithoutIdEvent,
+                string.Format(CultureInfo.InvariantCulture, EntitlementWithoutIdFormat, skipped, entitlements.Count));
         }
 
         var pullId = await _repository

@@ -34,7 +34,7 @@ public sealed class OpenCriticNameIndexTests
                 (CuratorRomanThree, CuratorArabicThree),
                 (CuratorRomanTwo, CuratorArabicTwo),
             ],
-            mapped);
+            mapped.Select(pair => (pair.Key, pair.Value)));
     }
 
     [Fact]
@@ -85,9 +85,9 @@ public sealed class OpenCriticNameIndexTests
     public void Normalize_RemovesTypographicApostrophesTheSameAsAsciiOnes(char apostrophe)
     {
         // Arrange
-        var owner = Generated.LowercaseToken(6);
-        var possessiveLetter = Generated.LowercaseToken(1);
-        var possession = Generated.LowercaseToken(7);
+        var owner = Generated.NewLettersOnlyToken();
+        var possessiveLetter = Generated.NewLowercaseLetter();
+        var possession = Generated.NewLettersOnlyToken();
 
         // Act
         var normalized = OpenCriticNameIndex.Normalize($"{owner}{apostrophe}{possessiveLetter} {possession}");
@@ -100,7 +100,7 @@ public sealed class OpenCriticNameIndexTests
     public void Normalize_LeavesTmGluedToTheWordBecauseCompatibilityDecompositionRunsFirst()
     {
         // Arrange
-        var word = Generated.LowercaseToken(8);
+        var word = Generated.NewLettersOnlyToken();
 
         // Act
         var normalized = OpenCriticNameIndex.Normalize($"{word}{TrademarkSign}");
@@ -115,7 +115,7 @@ public sealed class OpenCriticNameIndexTests
     public void Normalize_StripsRegisteredAndCopyrightSigns(char sign)
     {
         // Arrange
-        var word = Generated.LowercaseToken(8);
+        var word = Generated.NewLettersOnlyToken();
 
         // Act
         var normalized = OpenCriticNameIndex.Normalize($"{word}{sign}");
@@ -129,7 +129,7 @@ public sealed class OpenCriticNameIndexTests
     public void Normalize_StripsTheParenthesisedMarkForms(string mark)
     {
         // Arrange
-        var word = Generated.LowercaseToken(8);
+        var word = Generated.NewLettersOnlyToken();
 
         // Act
         var normalized = OpenCriticNameIndex.Normalize($"{word} {mark}");
@@ -146,8 +146,8 @@ public sealed class OpenCriticNameIndexTests
     public void Normalize_FoldsAnAccentedLetterOntoItsBaseLetter(char accented, char folded)
     {
         // Arrange
-        var before = Generated.LowercaseToken(4);
-        var after = Generated.LowercaseToken(5);
+        var before = Generated.NewLettersOnlyToken();
+        var after = Generated.NewLettersOnlyToken();
 
         // Act
         var normalized = OpenCriticNameIndex.Normalize($"{before}{accented}{after}");
@@ -162,7 +162,7 @@ public sealed class OpenCriticNameIndexTests
     public void Normalize_FoldsASuperscriptDigitOntoItsAsciiForm(char superscript, char digit)
     {
         // Arrange
-        var word = Generated.LowercaseToken(8);
+        var word = Generated.NewLettersOnlyToken();
 
         // Act
         var normalized = OpenCriticNameIndex.Normalize($"{word}{superscript}");
@@ -175,7 +175,7 @@ public sealed class OpenCriticNameIndexTests
     public void Normalize_FoldsTheNumeroSignOntoNo()
     {
         // Arrange
-        var word = Generated.LowercaseToken(8);
+        var word = Generated.NewLettersOnlyToken();
 
         // Act
         var normalized = OpenCriticNameIndex.Normalize($"{NumeroSign} {word}");
@@ -195,8 +195,8 @@ public sealed class OpenCriticNameIndexTests
     public void Normalize_ReplacesASeparatorWithASingleSpace(char separator)
     {
         // Arrange
-        var left = Generated.LowercaseToken(6);
-        var right = Generated.LowercaseToken(7);
+        var left = Generated.NewLettersOnlyToken();
+        var right = Generated.NewLettersOnlyToken();
 
         // Act
         var normalized = OpenCriticNameIndex.Normalize($"{left}{separator}{right}");
@@ -209,7 +209,7 @@ public sealed class OpenCriticNameIndexTests
     public void Normalize_ReplacesTheParenthesesAroundATrailingYearWithSpaces()
     {
         // Arrange
-        var word = Generated.LowercaseToken(8);
+        var word = Generated.NewLettersOnlyToken();
         var year = Generated.NewReleaseYear();
 
         // Act
@@ -223,8 +223,8 @@ public sealed class OpenCriticNameIndexTests
     public void Normalize_CollapsesRunsOfWhitespaceAndTrimsTheEnds()
     {
         // Arrange
-        var left = Generated.LowercaseToken(6);
-        var right = Generated.LowercaseToken(7);
+        var left = Generated.NewLettersOnlyToken();
+        var right = Generated.NewLettersOnlyToken();
 
         // Act
         var normalized = OpenCriticNameIndex.Normalize($"  {left}   {right}  ");
@@ -234,14 +234,14 @@ public sealed class OpenCriticNameIndexTests
     }
 
     [Fact]
-    public void Normalize_OfAnEmptyTitleIsEmpty() =>
-        Assert.Equal(string.Empty, OpenCriticNameIndex.Normalize(string.Empty));
+    public void Normalize_OfABlankTitleIsEmpty() =>
+        Assert.Empty(OpenCriticNameIndex.Normalize(Generated.NewBlank()));
 
     [Fact]
     public void Normalize_ConvertsARomanNumeralThatADashSeparatorHasJustExposed()
     {
         // Arrange
-        var word = Generated.LowercaseToken(6);
+        var word = Generated.NewLettersOnlyToken();
         var mappedNumeralIndex = Random.Shared.Next(OpenCriticNameIndex.RomanNumeralsToArabic.Length);
         var (numeral, arabic) = OpenCriticNameIndex.RomanNumeralsToArabic[mappedNumeralIndex];
 
@@ -256,8 +256,8 @@ public sealed class OpenCriticNameIndexTests
     public void Normalize_ConvertsARomanNumeralAfterAnApostropheHasBeenRemoved()
     {
         // Arrange
-        var owner = Generated.LowercaseToken(6);
-        var possessiveLetter = Generated.LowercaseToken(1);
+        var owner = Generated.NewLettersOnlyToken();
+        var possessiveLetter = Generated.NewLowercaseLetter();
         var mappedNumeralIndex = Random.Shared.Next(OpenCriticNameIndex.RomanNumeralsToArabic.Length);
         var (numeral, arabic) = OpenCriticNameIndex.RomanNumeralsToArabic[mappedNumeralIndex];
 
@@ -272,8 +272,8 @@ public sealed class OpenCriticNameIndexTests
     public void Normalize_FoldsASuperscriptDigitThatADashSeparatorHasJustExposed()
     {
         // Arrange
-        var left = Generated.LowercaseToken(5);
-        var right = Generated.LowercaseToken(6);
+        var left = Generated.NewLettersOnlyToken();
+        var right = Generated.NewLettersOnlyToken();
 
         // Act
         var normalized = OpenCriticNameIndex.Normalize($"{left}-{right}{SuperscriptTwo}");
@@ -327,7 +327,7 @@ public sealed class OpenCriticNameIndexTests
     public void StripSubtitle_LeavesAColonThatIsNotFollowedByASpaceAlone()
     {
         // Arrange
-        var unspacedColonTitle = $"{Generated.LowercaseToken(5)}:{Generated.LowercaseToken(7)}";
+        var unspacedColonTitle = $"{Generated.NewLettersOnlyToken()}:{Generated.NewLettersOnlyToken()}";
 
         // Act
         var stripped = OpenCriticNameIndex.StripSubtitle(unspacedColonTitle);
@@ -482,8 +482,8 @@ public sealed class OpenCriticNameIndexTests
         var lowerScoredId = NewOpenCriticGameId();
         var higherScoredId = NewOpenCriticGameId();
         var duplicatedName = NewGameTitle();
-        var lowerScore = Random.Shared.Next(1, 50);
-        var higherScore = Random.Shared.Next(51, 100);
+        var lowerScore = NewCriticScore();
+        var higherScore = lowerScore + NewPositiveRankGap();
         var index = OpenCriticNameIndex.Build(
             [Game(lowerScoredId, duplicatedName, lowerScore), Game(higherScoredId, duplicatedName, higherScore)]);
 
@@ -501,7 +501,7 @@ public sealed class OpenCriticNameIndexTests
         var firstIndexedId = NewOpenCriticGameId();
         var secondIndexedId = NewOpenCriticGameId();
         var duplicatedName = NewGameTitle();
-        var sharedScore = Random.Shared.Next(1, 101);
+        var sharedScore = NewCriticScore();
         var index = OpenCriticNameIndex.Build(
             [Game(firstIndexedId, duplicatedName, sharedScore), Game(secondIndexedId, duplicatedName, sharedScore)]);
 
@@ -535,7 +535,7 @@ public sealed class OpenCriticNameIndexTests
         // Arrange
         var indexedGameId = NewOpenCriticGameId();
         var titleWithoutYear = NewGameTitle();
-        var releaseYear = Random.Shared.Next(1990, 2031);
+        var releaseYear = NewReleaseYear();
         var index = OpenCriticNameIndex.Build([Game(indexedGameId, $"{titleWithoutYear} ({releaseYear})")]);
 
         // Act
@@ -551,9 +551,9 @@ public sealed class OpenCriticNameIndexTests
         // Arrange
         var sharedGameId = NewOpenCriticGameId();
         var sharedName = NewGameTitle();
-        var sharedScore = Random.Shared.Next(1, 101);
+        var sharedScore = NewCriticScore();
         var sharedTier = $"Tier{Guid.NewGuid():N}";
-        var sharedPercentRecommended = Random.Shared.Next(0, 101);
+        var sharedPercentRecommended = NewPercentRecommended();
         var withoutRaw = new OpenCriticGame(
             sharedGameId, sharedName, sharedScore, sharedTier, sharedPercentRecommended);
 
@@ -566,12 +566,12 @@ public sealed class OpenCriticNameIndexTests
     }
 
     private static string NewFillerWords() =>
-        $"{Generated.LowercaseToken(5)} {Generated.LowercaseToken(7)}";
+        $"{Generated.NewLettersOnlyToken()} {Generated.NewLettersOnlyToken()}";
 
     private static OpenCriticGame Game(int ocGameId, string name, double? score = null)
     {
         var tier = $"Tier{Guid.NewGuid():N}";
-        var percentRecommended = Random.Shared.Next(0, 101);
+        var percentRecommended = NewPercentRecommended();
         return new OpenCriticGame(ocGameId, name, score, tier, percentRecommended);
     }
 }

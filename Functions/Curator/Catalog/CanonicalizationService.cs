@@ -1,5 +1,6 @@
 namespace Functions.Curator.Catalog;
 
+using System.Collections.Frozen;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -12,10 +13,20 @@ public static partial class CanonicalizationService
 
     private const char GroupKeySeparator = '';
 
-    private static readonly HashSet<string> NonGamePackageTypes = new(StringComparer.Ordinal)
-    {
-        "PS4MISC", "PS4AC", "PS4AL", "PSAC", "PSAL", "PSTRACK", "PSCONS", "PSSUBS",
-    };
+    private const string TrademarkSymbolsPattern = "[™®©]";
+    private const string TrademarkLettersPattern = @"TM\b";
+    private const string EmptyParenthesesPattern = @"\(\s*\)";
+
+    private static readonly FrozenSet<string> NonGamePackageTypes = FrozenSet.Create(
+        StringComparer.Ordinal,
+        "PS4MISC",
+        "PS4AC",
+        "PS4AL",
+        "PSAC",
+        "PSAL",
+        "PSTRACK",
+        "PSCONS",
+        "PSSUBS");
 
     public static string? NormalizeName(string? name)
     {
@@ -37,7 +48,7 @@ public static partial class CanonicalizationService
         var normalized = TrademarkSymbols().Replace(withoutCombining.ToString(), string.Empty);
         normalized = TrademarkLetters().Replace(normalized, string.Empty);
         normalized = EmptyParentheses().Replace(normalized, string.Empty);
-        var collapsed = Whitespace().Replace(normalized, " ").Trim();
+        var collapsed = CollapseWhitespace(normalized);
         return collapsed.Length == 0 ? null : collapsed;
     }
 
@@ -140,20 +151,20 @@ public static partial class CanonicalizationService
             family = family.Replace(keyword, string.Empty, StringComparison.Ordinal);
         }
 
-        return Whitespace().Replace(family, " ").Trim();
+        return CollapseWhitespace(family);
     }
 
-    [GeneratedRegex("[™®©]")]
+    [GeneratedRegex(TrademarkSymbolsPattern)]
     private static partial Regex TrademarkSymbols();
 
-    [GeneratedRegex(@"TM\b")]
+    [GeneratedRegex(TrademarkLettersPattern)]
     private static partial Regex TrademarkLetters();
 
-    [GeneratedRegex(@"\(\s*\)")]
+    [GeneratedRegex(EmptyParenthesesPattern)]
     private static partial Regex EmptyParentheses();
 
-    [GeneratedRegex(@"\s+")]
-    private static partial Regex Whitespace();
+    private static string CollapseWhitespace(string text) =>
+        string.Join(' ', text.Split(default(char[]), StringSplitOptions.RemoveEmptyEntries));
 
     private static string? FirstNonEmpty(params string?[] candidates) =>
         candidates.FirstOrDefault(candidate => !string.IsNullOrWhiteSpace(candidate));

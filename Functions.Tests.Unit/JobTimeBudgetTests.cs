@@ -17,7 +17,7 @@ public sealed class JobTimeBudgetTests
         var budget = new JobTimeBudget(allowance, timeProvider);
 
         // Act
-        timeProvider.Advance(allowance - TimeSpan.FromTicks(1));
+        timeProvider.Advance(allowance - TimeSpan.FromTicks(ClockFixtureConstants.ShortestDelayTicks));
 
         // Assert
         Assert.False(budget.Expired);

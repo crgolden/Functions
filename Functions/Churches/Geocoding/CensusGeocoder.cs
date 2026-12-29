@@ -8,6 +8,13 @@ public sealed class CensusGeocoder
     internal const string HttpErrorReason = "http-error";
     internal const string NoMatchReason = "no-match";
     internal const string ExceptionReason = "exception";
+    internal const string ZipLookupBaseAddress = "https://api.zippopotam.us/us/";
+    internal const string BenchmarkParameter = "benchmark=Public_AR_Current";
+    internal const string FormatParameter = "format=json";
+    internal const string StreetParameter = "street";
+    internal const string CityParameter = "city";
+    internal const string StateParameter = "state";
+    internal const string ZipParameter = "zip";
 
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly Uri _censusBaseAddress;
@@ -65,7 +72,7 @@ public sealed class CensusGeocoder
         try
         {
             var client = _httpClientFactory.CreateClient();
-            var url = $"https://api.zippopotam.us/us/{Uri.EscapeDataString(state)}/{Uri.EscapeDataString(city)}";
+            var url = $"{ZipLookupBaseAddress}{Uri.EscapeDataString(state)}/{Uri.EscapeDataString(city)}";
             var response = await client.GetAsync(url, ct);
             if (!response.IsSuccessStatusCode)
             {
@@ -107,25 +114,25 @@ public sealed class CensusGeocoder
 
     private static string BuildCensusQuery(string? street, string? city, string? state, string? zip)
     {
-        var parts = new List<string> { "benchmark=Public_AR_Current", "format=json" };
+        var parts = new List<string> { BenchmarkParameter, FormatParameter };
         if (!string.IsNullOrWhiteSpace(street))
         {
-            parts.Add($"street={Uri.EscapeDataString(street)}");
+            parts.Add($"{StreetParameter}={Uri.EscapeDataString(street)}");
         }
 
         if (!string.IsNullOrWhiteSpace(city))
         {
-            parts.Add($"city={Uri.EscapeDataString(city)}");
+            parts.Add($"{CityParameter}={Uri.EscapeDataString(city)}");
         }
 
         if (!string.IsNullOrWhiteSpace(state))
         {
-            parts.Add($"state={Uri.EscapeDataString(state)}");
+            parts.Add($"{StateParameter}={Uri.EscapeDataString(state)}");
         }
 
         if (!string.IsNullOrWhiteSpace(zip))
         {
-            parts.Add($"zip={Uri.EscapeDataString(zip)}");
+            parts.Add($"{ZipParameter}={Uri.EscapeDataString(zip)}");
         }
 
         return string.Join("&", parts);

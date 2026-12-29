@@ -8,7 +8,11 @@ using Microsoft.Azure.Functions.Worker;
 
 public class ContributionProcessor
 {
-    internal const string OldValueParameter = ChurchSqlParameters.OldValue;
+    private const string InsertCorrectionSql = """
+        INSERT INTO [dbo].[UserCorrections]
+            ([Id], [ChurchId], [UserId], [Field], [OldValue], [NewValue], [Status], [CreatedAt])
+        VALUES (@Id, @ChurchId, @UserId, @Field, @OldValue, @NewValue, 0, @CreatedAt)
+        """;
 
     private readonly DbConnection _dbConnection;
 
@@ -19,7 +23,7 @@ public class ContributionProcessor
 
     [Function(nameof(ContributionProcessor))]
     public async Task Run(
-        [ServiceBusTrigger("contributions", Connection = "ServiceBusConnection", AutoCompleteMessages = false)]
+        [ServiceBusTrigger(ChurchQueueNames.Contributions, Connection = TriggerSettings.ServiceBusConnection, AutoCompleteMessages = false)]
         ServiceBusReceivedMessage message,
         ServiceBusMessageActions messageActions,
         CancellationToken cancellationToken = default)
@@ -37,16 +41,12 @@ public class ContributionProcessor
         }
 
         await using var cmd = _dbConnection.CreateCommand();
-        cmd.CommandText = """
-            INSERT INTO [dbo].[UserCorrections]
-                ([Id], [ChurchId], [UserId], [Field], [OldValue], [NewValue], [Status], [CreatedAt])
-            VALUES (@Id, @ChurchId, @UserId, @Field, @OldValue, @NewValue, 0, @CreatedAt)
-            """;
+        cmd.CommandText = InsertCorrectionSql;
         cmd.AddParam(ChurchSqlParameters.Id, Guid.CreateVersion7(DateTimeOffset.UtcNow));
         cmd.AddParam(ChurchSqlParameters.ChurchId, payload.ChurchId);
         cmd.AddParam(ChurchSqlParameters.UserId, payload.UserId);
         cmd.AddParam(ChurchSqlParameters.Field, payload.Field);
-        cmd.AddParam(OldValueParameter, (object?)payload.OldValue ?? DBNull.Value);
+        cmd.AddParam(ChurchSqlParameters.OldValue, (object?)payload.OldValue ?? DBNull.Value);
         cmd.AddParam(ChurchSqlParameters.NewValue, payload.NewValue);
         cmd.AddParam(ChurchSqlParameters.CreatedAt, DateTimeOffset.UtcNow);
         await cmd.ExecuteNonQueryAsync(cancellationToken);

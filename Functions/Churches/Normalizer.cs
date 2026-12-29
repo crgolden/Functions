@@ -10,66 +10,71 @@ using Shared.Domain;
 public static partial class Normalizer
 {
     internal const string NorthAmericanE164Prefix = "+1";
+    internal const int NationalPhoneLength = 10;
+    internal const int CountryCodePhoneLength = NationalPhoneLength + 1;
+    internal const int ZipLength = 5;
+    internal const int StateCodeLength = 2;
+    internal const string InsecureScheme = "http://";
+    internal const string SecureScheme = "https://";
+    internal const string NonDigitPattern = @"\D";
 
-    internal static readonly FrozenDictionary<string, string> StateCodesByFullName =
-        new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["alabama"] = "AL",
-            ["alaska"] = "AK",
-            ["arizona"] = "AZ",
-            ["arkansas"] = "AR",
-            ["california"] = "CA",
-            ["colorado"] = "CO",
-            ["connecticut"] = "CT",
-            ["delaware"] = "DE",
-            ["district of columbia"] = "DC",
-            ["washington, d.c."] = "DC",
-            ["washington dc"] = "DC",
-            ["florida"] = "FL",
-            ["georgia"] = "GA",
-            ["hawaii"] = "HI",
-            ["idaho"] = "ID",
-            ["illinois"] = "IL",
-            ["indiana"] = "IN",
-            ["iowa"] = "IA",
-            ["kansas"] = "KS",
-            ["kentucky"] = "KY",
-            ["louisiana"] = "LA",
-            ["maine"] = "ME",
-            ["maryland"] = "MD",
-            ["massachusetts"] = "MA",
-            ["michigan"] = "MI",
-            ["minnesota"] = "MN",
-            ["mississippi"] = "MS",
-            ["missouri"] = "MO",
-            ["montana"] = "MT",
-            ["nebraska"] = "NE",
-            ["nevada"] = "NV",
-            ["new hampshire"] = "NH",
-            ["new jersey"] = "NJ",
-            ["new mexico"] = "NM",
-            ["new york"] = "NY",
-            ["north carolina"] = "NC",
-            ["north dakota"] = "ND",
-            ["ohio"] = "OH",
-            ["oklahoma"] = "OK",
-            ["oregon"] = "OR",
-            ["pennsylvania"] = "PA",
-            ["rhode island"] = "RI",
-            ["south carolina"] = "SC",
-            ["south dakota"] = "SD",
-            ["tennessee"] = "TN",
-            ["texas"] = "TX",
-            ["utah"] = "UT",
-            ["vermont"] = "VT",
-            ["virginia"] = "VA",
-            ["washington"] = "WA",
-            ["west virginia"] = "WV",
-            ["w. va."] = "WV",
-            ["w.va."] = "WV",
-            ["wisconsin"] = "WI",
-            ["wyoming"] = "WY",
-        }.ToFrozenDictionary(StringComparer.Ordinal);
+    internal static readonly FrozenDictionary<string, string> StateCodesByFullName = FrozenDictionary.Create<string, string>(
+        StringComparer.Ordinal,
+        new("alabama", "AL"),
+        new("alaska", "AK"),
+        new("arizona", "AZ"),
+        new("arkansas", "AR"),
+        new("california", "CA"),
+        new("colorado", "CO"),
+        new("connecticut", "CT"),
+        new("delaware", "DE"),
+        new("district of columbia", "DC"),
+        new("washington, d.c.", "DC"),
+        new("washington dc", "DC"),
+        new("florida", "FL"),
+        new("georgia", "GA"),
+        new("hawaii", "HI"),
+        new("idaho", "ID"),
+        new("illinois", "IL"),
+        new("indiana", "IN"),
+        new("iowa", "IA"),
+        new("kansas", "KS"),
+        new("kentucky", "KY"),
+        new("louisiana", "LA"),
+        new("maine", "ME"),
+        new("maryland", "MD"),
+        new("massachusetts", "MA"),
+        new("michigan", "MI"),
+        new("minnesota", "MN"),
+        new("mississippi", "MS"),
+        new("missouri", "MO"),
+        new("montana", "MT"),
+        new("nebraska", "NE"),
+        new("nevada", "NV"),
+        new("new hampshire", "NH"),
+        new("new jersey", "NJ"),
+        new("new mexico", "NM"),
+        new("new york", "NY"),
+        new("north carolina", "NC"),
+        new("north dakota", "ND"),
+        new("ohio", "OH"),
+        new("oklahoma", "OK"),
+        new("oregon", "OR"),
+        new("pennsylvania", "PA"),
+        new("rhode island", "RI"),
+        new("south carolina", "SC"),
+        new("south dakota", "SD"),
+        new("tennessee", "TN"),
+        new("texas", "TX"),
+        new("utah", "UT"),
+        new("vermont", "VT"),
+        new("virginia", "VA"),
+        new("washington", "WA"),
+        new("west virginia", "WV"),
+        new("w. va.", "WV"),
+        new("w.va.", "WV"),
+        new("wisconsin", "WI"),
+        new("wyoming", "WY"));
 
     public static string? NormalizeBlank(string? value)
     {
@@ -90,7 +95,7 @@ public static partial class Normalizer
             visible.Append(category == UnicodeCategory.SpaceSeparator ? ' ' : ch);
         }
 
-        var collapsed = RunsOfSpaces().Replace(visible.ToString(), " ").Trim();
+        var collapsed = string.Join(' ', visible.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries)).Trim();
         return collapsed.Length == 0 ? null : collapsed;
     }
 
@@ -108,12 +113,12 @@ public static partial class Normalizer
 
         var digits = DigitsOnly().Replace(phone, string.Empty);
 
-        if (digits.Length == 11 && digits[0] == '1')
+        if (digits.Length == CountryCodePhoneLength && digits[0] == '1')
         {
             digits = digits[1..];
         }
 
-        return digits.Length == 10 ? $"{NorthAmericanE164Prefix}{digits}" : null;
+        return digits.Length == NationalPhoneLength ? $"{NorthAmericanE164Prefix}{digits}" : null;
     }
 
     public static string? NormalizeZip(string? zip)
@@ -124,7 +129,7 @@ public static partial class Normalizer
         }
 
         var digits = DigitsOnly().Replace(zip, string.Empty);
-        return digits.Length >= 5 ? digits[..5] : null;
+        return digits.Length >= ZipLength ? digits[..ZipLength] : null;
     }
 
     public static string? NormalizeWebsite(string? website)
@@ -134,19 +139,19 @@ public static partial class Normalizer
             return null;
         }
 
-        website = website.Split(';', 2)[0];
+        website = website.Split(';')[0];
 
         website = website.Trim().TrimEnd('/');
 
-        if (!website.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
-            !website.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+        if (!website.StartsWith(InsecureScheme, StringComparison.OrdinalIgnoreCase) &&
+            !website.StartsWith(SecureScheme, StringComparison.OrdinalIgnoreCase))
         {
-            website = "https://" + website;
+            website = SecureScheme + website;
         }
 
-        if (website.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+        if (website.StartsWith(InsecureScheme, StringComparison.OrdinalIgnoreCase))
         {
-            website = "https://" + website[7..];
+            website = SecureScheme + website[InsecureScheme.Length..];
         }
 
         return website;
@@ -161,7 +166,7 @@ public static partial class Normalizer
 
         var trimmed = state.Trim();
 
-        if (trimmed.Length == 2 && char.IsLetter(trimmed[0]) && char.IsLetter(trimmed[1]))
+        if (trimmed.Length == StateCodeLength && char.IsLetter(trimmed[0]) && char.IsLetter(trimmed[1]))
         {
             return InUspsSet(trimmed.ToUpperInvariant());
         }
@@ -173,7 +178,7 @@ public static partial class Normalizer
         }
 
         var letters = new string(trimmed.Where(char.IsLetter).ToArray());
-        return letters.Length == 2 ? InUspsSet(letters.ToUpperInvariant()) : null;
+        return letters.Length == StateCodeLength ? InUspsSet(letters.ToUpperInvariant()) : null;
     }
 
     private static string? InUspsSet(string code) => StateCodes.TryParse(code, out _) ? code : null;
@@ -181,9 +186,6 @@ public static partial class Normalizer
     private static string? FullStateNameToCode(string state) =>
         StateCodesByFullName.GetValueOrDefault(state.Trim().ToLowerInvariant());
 
-    [GeneratedRegex(@"\D")]
+    [GeneratedRegex(NonDigitPattern)]
     private static partial Regex DigitsOnly();
-
-    [GeneratedRegex(" {2,}")]
-    private static partial Regex RunsOfSpaces();
 }

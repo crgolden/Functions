@@ -2,6 +2,7 @@ namespace Functions.Tests.Unit;
 
 using System.Runtime.CompilerServices;
 using Functions.Churches.Extraction;
+using Functions.Tests.Unit.TestSupport;
 using Microsoft.Extensions.Time.Testing;
 using Moq;
 using StackExchange.Redis;
@@ -10,7 +11,6 @@ using StackExchange.Redis;
 public sealed class RedisOpenAIRateLimiterTests
 {
     private static readonly DateTimeOffset Now = DateTimeOffset.FromUnixTimeSeconds(1_700_000_000);
-    private static readonly RedisKey Key = RedisOpenAIRateLimiter.Key;
     private static readonly double Seconds = Now.ToUnixTimeMilliseconds() / (double)TimeSpan.MillisecondsPerSecond;
 
     private readonly Mock<IDatabase> _databaseMock = new(MockBehavior.Strict);
@@ -51,7 +51,7 @@ public sealed class RedisOpenAIRateLimiterTests
     public void TokensOf_ReadsBackTheEstimateAMemberWasRecordedWith()
     {
         // Arrange
-        var estimatedTokens = Random.Shared.Next(1, 100_000);
+        var estimatedTokens = Generated.NewSmallTokenEstimate();
         var callId = Generated.NewOpenAICallId();
 
         // Act
@@ -66,7 +66,7 @@ public sealed class RedisOpenAIRateLimiterTests
     {
         // Arrange
         var maxTokens = Random.Shared.Next(1_000, 100_000);
-        var recordedTokens = Random.Shared.Next(1, maxTokens / 2);
+        var recordedTokens = Random.Shared.Next(maxTokens - 1) + 1;
         var estimatedTokens = maxTokens - recordedTokens;
         var secondsSinceTheRecordedCall = Generated.NewSecondsAgoInsideAMinuteWindow();
         StubTrim();
@@ -84,7 +84,7 @@ public sealed class RedisOpenAIRateLimiterTests
         Assert.Equal(Seconds, score);
         _transactionMock.Verify(t => t.AddCondition(It.IsAny<Condition>()), Times.Once);
         _transactionMock.Verify(
-            t => t.KeyExpireAsync(Key, TimeSpan.FromSeconds(RedisOpenAIRateLimiter.WindowSeconds + RedisOpenAIRateLimiter.TtlMarginSeconds), ExpireWhen.Always, CommandFlags.None),
+            t => t.KeyExpireAsync(RedisOpenAIRateLimiter.Key, TimeSpan.FromSeconds(RedisOpenAIRateLimiter.WindowSeconds + RedisOpenAIRateLimiter.TtlMarginSeconds), ExpireWhen.Always, CommandFlags.None),
             Times.Once);
     }
 
@@ -159,7 +159,7 @@ public sealed class RedisOpenAIRateLimiterTests
         // Arrange
         var programmingError = new InvalidOperationException(Generated.NewErrorMessage());
         _databaseMock
-            .Setup(d => d.SortedSetRemoveRangeByScoreAsync(Key, 0, Seconds - RedisOpenAIRateLimiter.WindowSeconds, Exclude.None, CommandFlags.None))
+            .Setup(d => d.SortedSetRemoveRangeByScoreAsync(RedisOpenAIRateLimiter.Key, RedisFixtureConstants.LowestScore, Seconds - RedisOpenAIRateLimiter.WindowSeconds, Exclude.None, CommandFlags.None))
             .ThrowsAsync(programmingError);
 
         // Act
@@ -185,7 +185,7 @@ public sealed class RedisOpenAIRateLimiterTests
             .TryAcquireAsync(estimatedTokens);
 
         // Assert
-        Assert.Equal(RedisOpenAIRateLimiter.LostRaceWaitSeconds, wait);
+        Assert.Equal(RedisOpenAIRateLimiter.MinSecondsBetweenCalls, wait);
     }
 
     [Fact]
@@ -193,9 +193,9 @@ public sealed class RedisOpenAIRateLimiterTests
     {
         // Arrange
         var maxTokens = Random.Shared.Next(1_000, 100_000);
-        var oldestTokens = Random.Shared.Next(1, maxTokens / 2);
-        var secondsUntilTheOldestLeaves = Random.Shared.Next(1, 30);
-        var secondsUntilTheNewestLeaves = Random.Shared.Next(30, 60);
+        var oldestTokens = Random.Shared.Next(maxTokens - 1) + 1;
+        var secondsUntilTheOldestLeaves = Generated.NewSecondsUntilTheWindowHasRoom();
+        var secondsUntilTheNewestLeaves = secondsUntilTheOldestLeaves + Generated.NewSecondsUntilTheWindowHasRoom();
         StubTrim();
         StubEntries(
             Entry(oldestTokens, Seconds - (RedisOpenAIRateLimiter.WindowSeconds - secondsUntilTheOldestLeaves)),
@@ -215,8 +215,8 @@ public sealed class RedisOpenAIRateLimiterTests
     {
         // Arrange
         var maxRequests = Generated.NewRateLimitMaxRequests();
-        var tokensPerCall = Random.Shared.Next(1, 100);
-        var secondsUntilTheOldestLeaves = Random.Shared.Next(1, 30);
+        var tokensPerCall = Generated.NewSmallTokenEstimate();
+        var secondsUntilTheOldestLeaves = Generated.NewSecondsUntilTheWindowHasRoom();
         StubTrim();
         StubEntries(FullWindow(maxRequests, tokensPerCall, Seconds - (RedisOpenAIRateLimiter.WindowSeconds - secondsUntilTheOldestLeaves)));
 
@@ -290,24 +290,24 @@ public sealed class RedisOpenAIRateLimiterTests
     }
 
     private RedisOpenAIRateLimiter Limiter(int maxRequests, int maxTokens) =>
-        new(_databaseMock.Object, maxRequests, maxTokens, minSecondsBetweenCalls: 0, _timeProvider);
+        new(_databaseMock.Object, maxRequests, maxTokens, minSecondsBetweenCalls: RedisFixtureConstants.NoSpacingSeconds, _timeProvider);
 
     private RedisOpenAIRateLimiter DeploymentSizedLimiter() =>
         Limiter(RedisOpenAIRateLimiter.DeploymentRequestsPerMinute, RedisOpenAIRateLimiter.DeploymentTokensPerMinute);
 
     private void TheWindowTrimThrows(Exception transportFault) =>
         _databaseMock
-            .Setup(d => d.SortedSetRemoveRangeByScoreAsync(Key, 0, Seconds - RedisOpenAIRateLimiter.WindowSeconds, Exclude.None, CommandFlags.None))
+            .Setup(d => d.SortedSetRemoveRangeByScoreAsync(RedisOpenAIRateLimiter.Key, RedisFixtureConstants.LowestScore, Seconds - RedisOpenAIRateLimiter.WindowSeconds, Exclude.None, CommandFlags.None))
             .ThrowsAsync(transportFault);
 
     private void StubTrim() =>
         _databaseMock
-            .Setup(d => d.SortedSetRemoveRangeByScoreAsync(Key, 0, Seconds - RedisOpenAIRateLimiter.WindowSeconds, Exclude.None, CommandFlags.None))
-            .ReturnsAsync(0);
+            .Setup(d => d.SortedSetRemoveRangeByScoreAsync(RedisOpenAIRateLimiter.Key, RedisFixtureConstants.LowestScore, Seconds - RedisOpenAIRateLimiter.WindowSeconds, Exclude.None, CommandFlags.None))
+            .ReturnsAsync(RedisFixtureConstants.NothingRemoved);
 
     private void StubEntries(params SortedSetEntry[] entries) =>
         _databaseMock
-            .Setup(d => d.SortedSetRangeByRankWithScoresAsync(Key, 0, -1, Order.Ascending, CommandFlags.None))
+            .Setup(d => d.SortedSetRangeByRankWithScoresAsync(RedisOpenAIRateLimiter.Key, RedisFixtureConstants.FirstRank, RedisFixtureConstants.LastRank, Order.Ascending, CommandFlags.None))
             .ReturnsAsync(entries);
 
     private void StubTransaction(Action<RedisValue, double> onAdd, bool admitted)
@@ -318,13 +318,13 @@ public sealed class RedisOpenAIRateLimiterTests
             .Returns((ConditionResult)RuntimeHelpers.GetUninitializedObject(typeof(ConditionResult)));
         _transactionMock
             .Setup(t => t.SortedSetAddAsync(
-                Key, It.IsAny<RedisValue>(), It.IsAny<double>(), SortedSetWhen.Always, CommandFlags.None))
+                RedisOpenAIRateLimiter.Key, It.IsAny<RedisValue>(), It.IsAny<double>(), SortedSetWhen.Always, CommandFlags.None))
             .Callback<RedisKey, RedisValue, double, SortedSetWhen, CommandFlags>(
                 (_, member, score, _, _) => onAdd(member, score))
             .ReturnsAsync(true);
         _transactionMock
             .Setup(t => t.KeyExpireAsync(
-                Key, TimeSpan.FromSeconds(RedisOpenAIRateLimiter.WindowSeconds + RedisOpenAIRateLimiter.TtlMarginSeconds), ExpireWhen.Always, CommandFlags.None))
+                RedisOpenAIRateLimiter.Key, TimeSpan.FromSeconds(RedisOpenAIRateLimiter.WindowSeconds + RedisOpenAIRateLimiter.TtlMarginSeconds), ExpireWhen.Always, CommandFlags.None))
             .ReturnsAsync(true);
         _transactionMock.Setup(t => t.ExecuteAsync(CommandFlags.None)).ReturnsAsync(admitted);
     }

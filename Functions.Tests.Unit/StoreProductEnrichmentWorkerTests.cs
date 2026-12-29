@@ -21,14 +21,14 @@ public sealed class StoreProductEnrichmentWorkerTests
         var rating = new StoreStarRating { AverageRating = Generated.NewStarRating(), TotalRatingsCount = Generated.NewPsnRatingCount() };
         var store = new FakeStoreGatewayClient { Products = { [candidate.StoreProductId] = product }, Ratings = { [candidate.StoreProductId] = rating } };
         var dataSource = Database(candidate);
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
 
         // Act
         var outcome = await Worker(dataSource, store).ProcessAsync(GenerousLimit, TimeSpan.Zero, new JobTimeBudget(), TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(new StoreProductPassOutcome(1, 0, 0, null), outcome);
+        Assert.Equal(Outcome(enriched: ElementCountConstants.Single), outcome);
         var enrichment = Assert.Single(dataSource.ExecutedCommands, Executed("INSERT INTO game_enrichment"));
         Assert.Equal(candidate.GameId, enrichment.Parameters[CuratorSqlParameters.GameId].Value);
         Assert.Equal(product.PublisherName, enrichment.Parameters[CuratorSqlParameters.Publisher].Value);
@@ -43,7 +43,7 @@ public sealed class StoreProductEnrichmentWorkerTests
     }
 
     [Theory]
-    [InlineData(0)]
+    [InlineData(ElementCountConstants.None)]
     [InlineData(null)]
     public async Task ProcessAsync_WritesNoRating_WhenNobodyHasRatedTheProduct(int? ratingsCount)
     {
@@ -53,8 +53,8 @@ public sealed class StoreProductEnrichmentWorkerTests
         var rating = new StoreStarRating { AverageRating = Generated.NewStarRating(), TotalRatingsCount = ratingsCount };
         var store = new FakeStoreGatewayClient { Products = { [candidate.StoreProductId] = product }, Ratings = { [candidate.StoreProductId] = rating } };
         var dataSource = Database(candidate);
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
 
         // Act
         await Worker(dataSource, store).ProcessAsync(GenerousLimit, TimeSpan.Zero, new JobTimeBudget(), TestContext.Current.CancellationToken);
@@ -73,13 +73,13 @@ public sealed class StoreProductEnrichmentWorkerTests
         var candidate = Candidate();
         var store = new FakeStoreGatewayClient();
         var dataSource = Database(candidate);
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
 
         // Act
         var outcome = await Worker(dataSource, store).ProcessAsync(GenerousLimit, TimeSpan.Zero, new JobTimeBudget(), TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(new StoreProductPassOutcome(0, 1, 0, null), outcome);
+        Assert.Equal(Outcome(unavailable: ElementCountConstants.Single), outcome);
         var enrichment = Assert.Single(dataSource.ExecutedCommands, Executed("INSERT INTO game_enrichment"));
         Assert.True(enrichment.Parameters[CuratorSqlParameters.PsnEnriched].Value is false);
         Assert.True(enrichment.Parameters[CuratorSqlParameters.PsnAttempted].Value is true);
@@ -100,7 +100,7 @@ public sealed class StoreProductEnrichmentWorkerTests
 
         // Assert
         Assert.Equal(
-            new StoreProductPassOutcome(0, 0, candidates.Length, StoreProductEnrichmentWorker.StoppedByRotatedQuery),
+            Outcome(remaining: candidates.Length, stoppedReason: StoreProductEnrichmentWorker.StoppedByRotatedQuery),
             outcome);
         Assert.DoesNotContain(dataSource.ExecutedCommands, Executed("INSERT INTO game_enrichment"));
     }
@@ -132,9 +132,15 @@ public sealed class StoreProductEnrichmentWorkerTests
         var outcome = await Worker(dataSource, store).ProcessAsync(GenerousLimit, TimeSpan.Zero, new JobTimeBudget(TimeSpan.Zero), TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(new StoreProductPassOutcome(0, 0, 1, StoreProductEnrichmentWorker.StoppedByTimeBudget), outcome);
+        Assert.Equal(Outcome(remaining: ElementCountConstants.Single, stoppedReason: StoreProductEnrichmentWorker.StoppedByTimeBudget), outcome);
         Assert.Empty(store.ProductRequests);
     }
+
+    private static StoreProductPassOutcome Outcome(
+        int enriched = ElementCountConstants.None,
+        int unavailable = ElementCountConstants.None,
+        int remaining = ElementCountConstants.None,
+        string? stoppedReason = null) => new(enriched, unavailable, remaining, stoppedReason);
 
     private static Predicate<FakeDbCommand> Executed(string sqlFragment) =>
         command => command.ExecutedSql.Contains(sqlFragment, StringComparison.Ordinal);

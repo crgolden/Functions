@@ -24,7 +24,7 @@ public sealed class CatalogRepositoryTests
         var updated = await repository.ReclassifyFranchiseAsync([rule], TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(0, updated);
+        Assert.Equal(ElementCountConstants.None, updated);
         Assert.Single(dataSource.ExecutedCommands);
     }
 
@@ -97,7 +97,7 @@ public sealed class CatalogRepositoryTests
         Assert.Equal(storedFingerprint, fingerprint);
         Assert.Equal(
             CurationPassNames.FranchiseReclassification,
-            dataSource.ExecutedCommands[0].Parameters[CatalogRepository.PassNameParameter].Value);
+            dataSource.ExecutedCommands[0].Parameters[CuratorSqlParameters.PassName].Value);
     }
 
     [Fact]
@@ -129,7 +129,7 @@ public sealed class CatalogRepositoryTests
         // Assert
         var command = Assert.Single(dataSource.ExecutedCommands);
         Assert.Contains("INSERT INTO curation_rule_pass_state", command.ExecutedSql, StringComparison.Ordinal);
-        Assert.Equal(CurationPassNames.FranchiseReclassification, command.Parameters[CatalogRepository.PassNameParameter].Value);
+        Assert.Equal(CurationPassNames.FranchiseReclassification, command.Parameters[CuratorSqlParameters.PassName].Value);
         Assert.Contains("ON CONFLICT (pass_name) DO UPDATE", command.ExecutedSql, StringComparison.Ordinal);
         Assert.Equal(fingerprint, command.Parameters[CuratorSqlParameters.Fingerprint].Value);
     }

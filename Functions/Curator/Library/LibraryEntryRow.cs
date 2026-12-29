@@ -9,25 +9,25 @@ using JetBrains.Annotations;
 [UsedImplicitly(ImplicitUseTargetFlags.WithMembers)]
 public sealed record LibraryEntryRow
 {
-    [JsonPropertyName("game_id")]
+    [JsonPropertyName(LibraryJsonNames.GameId)]
     public Guid GameId { get; init; }
 
-    [JsonPropertyName("owned_edition")]
+    [JsonPropertyName(LibraryJsonNames.OwnedEdition)]
     public string? OwnedEdition { get; init; }
 
-    [JsonPropertyName("winning_entitlement_id")]
+    [JsonPropertyName(LibraryJsonNames.WinningEntitlementId)]
     public required string WinningEntitlementId { get; init; }
 
-    [JsonPropertyName("product_id")]
+    [JsonPropertyName(LibraryJsonNames.ProductId)]
     public string? ProductId { get; init; }
 
-    [JsonPropertyName("title_id")]
+    [JsonPropertyName(LibraryJsonNames.TitleId)]
     public string? TitleId { get; init; }
 
-    [JsonPropertyName("is_active")]
+    [JsonPropertyName(LibraryJsonNames.IsActive)]
     public bool IsActive { get; init; }
 
-    [JsonPropertyName("platforms")]
+    [JsonPropertyName(LibraryJsonNames.Platforms)]
     [AllowNull]
     public IReadOnlyList<string> Platforms { get => field; init => field = value ?? []; } = [];
 

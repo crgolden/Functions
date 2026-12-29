@@ -100,7 +100,7 @@ public sealed class CuratorDatabase : IAsyncLifetime
         }
 
         var found = await ScalarAsync<long>(SchemaProbeSql, TestContext.Current.CancellationToken);
-        if (found is not 1)
+        if (found != ElementCountConstants.Single)
         {
             throw new InvalidOperationException(
                 $"The database named by {CuratorTestDatabaseContractConstants.ConnectionVariable} has no 'entitlement_snapshots' table. Curator owns this schema — run its migrations against the target database rather than creating tables here.");

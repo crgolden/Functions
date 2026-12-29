@@ -6,35 +6,36 @@ using System.Text.RegularExpressions;
 
 public sealed class OpenCriticNameIndex
 {
-    internal static readonly (string Numeral, string Arabic)[] RomanNumeralsToArabic =
+    internal static readonly KeyValuePair<string, string>[] RomanNumeralsToArabic =
     [
-        ("viii", "8"),
-        ("vii", "7"),
-        ("vi", "6"),
-        ("ix", "9"),
-        ("iv", "4"),
-        ("iii", "3"),
-        ("ii", "2"),
+        new("viii", "8"),
+        new("vii", "7"),
+        new("vi", "6"),
+        new("ix", "9"),
+        new("iv", "4"),
+        new("iii", "3"),
+        new("ii", "2"),
     ];
 
     internal static readonly string[] SubtitleSeparators = [": ", " - "];
 
     private const int MinSubstringSearchKeyLength = 6;
     private const int MinCatalogPrefixKeyLength = 8;
+    private const int MaxNegligibleSubtitleLength = 2;
+    private const int RegexTimeoutSeconds = 5;
+    private const string WordBoundary = @"\b";
 
     private static readonly Regex TrademarkSigns = new("[™®©]", RegexOptions.None, RegexTimeout);
     private static readonly Regex ParenthesisedMarks = new(@"\(tm\)|\(r\)|\(c\)", RegexOptions.None, RegexTimeout);
     private static readonly Regex Quotes = new("['’‘ʼ`\"]+", RegexOptions.None, RegexTimeout);
-    private static readonly Regex Dashes = new("[–—-]+", RegexOptions.None, RegexTimeout);
-    private static readonly Regex NonAlphanumeric = new("[^a-z0-9 ]+", RegexOptions.None, RegexTimeout);
-    private static readonly Regex Whitespace = new(@"\s+", RegexOptions.None, RegexTimeout);
+    private static readonly Regex NonAlphanumeric = new("[^a-z0-9]+", RegexOptions.None, RegexTimeout);
     private static readonly Regex TrailingYear = new(@"\s*\(\d{4}\)\s*$", RegexOptions.None, RegexTimeout);
 
     private readonly Dictionary<string, List<OpenCriticGame>> _byName = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<OpenCriticGame>> _byNameWithoutSpaces = new(StringComparer.Ordinal);
     private readonly List<string> _insertionOrderedNames = [];
 
-    private static TimeSpan RegexTimeout => TimeSpan.FromSeconds(5);
+    private static TimeSpan RegexTimeout => TimeSpan.FromSeconds(RegexTimeoutSeconds);
 
     public static OpenCriticNameIndex Build(IEnumerable<OpenCriticGame> games)
     {
@@ -88,12 +89,10 @@ public sealed class OpenCriticNameIndex
         normalized = TrademarkSigns.Replace(normalized, string.Empty);
         normalized = ParenthesisedMarks.Replace(normalized, string.Empty);
         normalized = Quotes.Replace(normalized, string.Empty);
-        normalized = Dashes.Replace(normalized, " ");
-        normalized = NonAlphanumeric.Replace(normalized, " ");
-        normalized = Whitespace.Replace(normalized, " ").Trim();
+        normalized = string.Join(' ', NonAlphanumeric.Split(normalized).Where(word => word.Length > 0));
         foreach (var (numeral, arabic) in RomanNumeralsToArabic)
         {
-            normalized = Regex.Replace(normalized, $@"\b{numeral}\b", arabic, RegexOptions.None, RegexTimeout);
+            normalized = Regex.Replace(normalized, $"{WordBoundary}{numeral}{WordBoundary}", arabic, RegexOptions.None, RegexTimeout);
         }
 
         return normalized;
@@ -140,10 +139,10 @@ public sealed class OpenCriticNameIndex
             return Best(subtitleAndSpaceStripped);
         }
 
-        var searchKey = shortKey.Length >= key.Length - 2 ? shortKey : key;
+        var searchKey = shortKey.Length >= key.Length - MaxNegligibleSubtitleLength ? shortKey : key;
         if (searchKey.Length >= MinSubstringSearchKeyLength)
         {
-            var pattern = $@"\b{Regex.Escape(searchKey)}\b";
+            var pattern = $"{WordBoundary}{Regex.Escape(searchKey)}{WordBoundary}";
             var candidates = _insertionOrderedNames
                 .Where(name => Regex.IsMatch(name, pattern, RegexOptions.None, RegexTimeout))
                 .SelectMany(name => _byName[name])
@@ -160,7 +159,7 @@ public sealed class OpenCriticNameIndex
         foreach (var name in _insertionOrderedNames)
         {
             if (name.Length < MinCatalogPrefixKeyLength
-                || !Regex.IsMatch(key, $@"^{Regex.Escape(name)}\b", RegexOptions.None, RegexTimeout)
+                || !Regex.IsMatch(key, $"^{Regex.Escape(name)}{WordBoundary}", RegexOptions.None, RegexTimeout)
                 || name.Length <= bestLength)
             {
                 continue;

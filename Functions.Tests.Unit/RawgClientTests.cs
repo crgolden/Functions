@@ -221,7 +221,7 @@ public sealed class RawgClientTests
     public async Task ProviderDetail_IsTruncatedSoALongProviderBodyCannotFloodTheRunSummary()
     {
         // Arrange
-        var overflowChars = Random.Shared.Next(50, 900);
+        var overflowChars = NewCount();
         var oversizedProviderBody = new string(NewPaddingChar(), RawgClient.MaxProviderDetailChars + overflowChars);
         var handler = StubHttpMessageHandler.Returns(
             Json(HttpStatusCode.InternalServerError, oversizedProviderBody));
@@ -242,7 +242,7 @@ public sealed class RawgClientTests
     public async Task SearchGamesAsync_OnRateLimitWithARetryAfterHeader_ParsesRetryAfterSeconds()
     {
         // Arrange
-        var retryAfterSeconds = Random.Shared.Next(1, 999);
+        var retryAfterSeconds = NewRetryAfterSeconds();
         var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
         response.Headers.Add(HeaderNames.RetryAfter, retryAfterSeconds.ToString(CultureInfo.InvariantCulture));
         var handler = StubHttpMessageHandler.Returns(response);

@@ -5,7 +5,7 @@ using System.Text.Json.Serialization;
 
 public sealed record RawgSearchResponse
 {
-    [JsonPropertyName("results")]
+    [JsonPropertyName(RawgJsonNames.Results)]
     [AllowNull]
     public IReadOnlyList<RawgSearchResult> Results { get => field; init => field = value ?? []; } = [];
 }

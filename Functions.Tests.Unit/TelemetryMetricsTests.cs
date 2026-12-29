@@ -44,7 +44,7 @@ public sealed class TelemetryMetricsTests : IDisposable
     public void ReGeocoded_EmitsOnTheDocumentedInstrumentWithTheResultTag()
     {
         // Arrange
-        var churches = Random.Shared.Next(1, 500);
+        var churches = Generated.NewCount();
         var result = Generated.NewLettersOnlyToken();
         using var recorder = new MeterRecorder(_harness.MeterFactory, Telemetry.Metrics.ReGeocodedChurchesInstrumentName);
 
@@ -61,9 +61,9 @@ public sealed class TelemetryMetricsTests : IDisposable
     public void ReGeocoded_KeepsTheThreeOutcomesApartOnTheResultTag()
     {
         // Arrange
-        var updated = Random.Shared.Next(1, 500);
-        var stillMissing = Random.Shared.Next(1, 500);
-        var notPersisted = Random.Shared.Next(1, 500);
+        var updated = Generated.NewCount();
+        var stillMissing = Generated.NewCount();
+        var notPersisted = Generated.NewCount();
         using var recorder = new MeterRecorder(_harness.MeterFactory, Telemetry.Metrics.ReGeocodedChurchesInstrumentName);
 
         // Act
@@ -81,7 +81,7 @@ public sealed class TelemetryMetricsTests : IDisposable
     public void ReGeocodedCampuses_EmitsOnItsOwnInstrumentRatherThanTheChurchOne()
     {
         // Arrange
-        var campuses = Random.Shared.Next(1, 500);
+        var campuses = Generated.NewCount();
         using var campusRecorder = new MeterRecorder(_harness.MeterFactory, Telemetry.Metrics.ReGeocodedCampusesInstrumentName);
         using var churchRecorder = new MeterRecorder(_harness.MeterFactory, Telemetry.Metrics.ReGeocodedChurchesInstrumentName);
 
@@ -99,9 +99,9 @@ public sealed class TelemetryMetricsTests : IDisposable
     public void ReGeocodedCampuses_KeepsTheThreeOutcomesApartOnTheResultTag()
     {
         // Arrange
-        var updated = Random.Shared.Next(1, 500);
-        var stillMissing = Random.Shared.Next(1, 500);
-        var notPersisted = Random.Shared.Next(1, 500);
+        var updated = Generated.NewCount();
+        var stillMissing = Generated.NewCount();
+        var notPersisted = Generated.NewCount();
         using var recorder = new MeterRecorder(_harness.MeterFactory, Telemetry.Metrics.ReGeocodedCampusesInstrumentName);
 
         // Act
@@ -158,7 +158,7 @@ public sealed class TelemetryMetricsTests : IDisposable
     public void BulkImportRows_EmitsOnTheDocumentedInstrumentWithBothTags()
     {
         // Arrange
-        var rows = Random.Shared.Next(1, 5000);
+        var rows = Generated.NewCount();
         var result = Generated.NewLettersOnlyToken();
         var source = Generated.NewLettersOnlyToken();
         using var recorder = new MeterRecorder(_harness.MeterFactory, Telemetry.Metrics.BulkImportRowsInstrumentName);

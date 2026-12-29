@@ -14,7 +14,7 @@ using static Functions.Tests.Unit.OpenCriticAdminRefreshServiceFixtureConstants;
 [Trait("Category", "Unit")]
 public sealed class OpenCriticAdminRefreshServiceTests
 {
-    private static readonly string KeyPrefix = $"{Generated.LowercaseToken(6)}-";
+    private static readonly string KeyPrefix = $"{Generated.NewLettersOnlyToken()}-";
 
     private static readonly JsonSerializerOptions OpenCriticWireFormat =
         new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
@@ -64,7 +64,7 @@ public sealed class OpenCriticAdminRefreshServiceTests
         var outcome = await refresher.RefreshCacheAsync([OpenCriticPlatforms.Ps4], TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(0, outcome.GamesFetched);
+        Assert.Equal(ElementCountConstants.None, outcome.GamesFetched);
         Assert.Single(acceptedHandler.Requests);
     }
 
@@ -84,7 +84,7 @@ public sealed class OpenCriticAdminRefreshServiceTests
         var outcome = await refresher.RefreshCacheAsync([OpenCriticPlatforms.Ps4], TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(0, outcome.GamesFetched);
+        Assert.Equal(ElementCountConstants.None, outcome.GamesFetched);
         Assert.Empty(neverCalledHandler.Requests);
     }
 
@@ -105,7 +105,7 @@ public sealed class OpenCriticAdminRefreshServiceTests
         var outcome = await refresher.RefreshCacheAsync([OpenCriticPlatforms.Ps4], TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(0, outcome.GamesFetched);
+        Assert.Equal(ElementCountConstants.None, outcome.GamesFetched);
         Assert.Empty(neverCalledHandler.Requests);
     }
 
@@ -154,7 +154,7 @@ public sealed class OpenCriticAdminRefreshServiceTests
         var outcome = await refresher.RefreshCacheAsync([OpenCriticPlatforms.Ps4], TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(0, outcome.GamesFetched);
+        Assert.Equal(ElementCountConstants.None, outcome.GamesFetched);
         Assert.Empty(neverCalledHandler.Requests);
         var savedGameCommands = dataSource.ExecutedCommands.Count(command =>
             command.ExecutedSql.Contains("INSERT INTO opencritic_cache", StringComparison.Ordinal));
@@ -166,7 +166,7 @@ public sealed class OpenCriticAdminRefreshServiceTests
     {
         // Arrange
         var dataSource = new FakeDbDataSource();
-        EnqueuePlaceholders(dataSource, 1 + OpenCriticClient.DefaultPageSize + 1);
+        EnqueuePlaceholders(dataSource, CursorReads + OpenCriticClient.DefaultPageSize + CursorSaves);
         dataSource.Enqueue(FakeDbCommand.WithScalarResult(OpenCriticClient.DefaultPageSize));
         var repository = new OpenCriticCacheRepository(dataSource);
         var keyOneHandler = StubHttpMessageHandler.Sequence(
@@ -244,8 +244,8 @@ public sealed class OpenCriticAdminRefreshServiceTests
         var refresher = new OpenCriticAdminRefreshService(
             repository,
             RoutingClient(handler),
-            Keys(1),
-            maxPagesPerRun: 1);
+            Keys(OneKey),
+            maxPagesPerRun: ElementCountConstants.Single);
 
         // Act
         await refresher.RefreshCacheAsync([OpenCriticPlatforms.Ps4], TestContext.Current.CancellationToken);
@@ -354,7 +354,7 @@ public sealed class OpenCriticAdminRefreshServiceTests
     {
         for (var i = 0; i < count; i++)
         {
-            dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+            dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         }
     }
 

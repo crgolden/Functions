@@ -6,12 +6,14 @@ using System.Text.Json;
 public sealed class PsnTrophyClient : IPsnTrophyClient
 {
     public const int TitleBatchSize = 5;
+    public const int DefaultTitleLimit = 100;
 
     internal const int PageSize = 50;
     internal const string LimitQueryKey = "limit";
     internal const string NpTitleIdsQueryKey = "npTitleIds";
     internal const string TrophyTitlesRoute = "users/me/trophyTitles";
     internal const string TitleTrophyTitlesRoute = "users/me/titles/trophyTitles";
+    internal const string OffsetQueryKey = "offset";
 
     private const string MobileApiHost = "m.np.playstation.com";
     private const string TrophiesPath = "/api/trophy/v1";
@@ -20,7 +22,7 @@ public sealed class PsnTrophyClient : IPsnTrophyClient
 
     public Task<IReadOnlyList<TrophyTitle>> TrophyTitlesAsync(
         PsnSession session,
-        int limit = 100,
+        int limit = DefaultTitleLimit,
         CancellationToken cancellationToken = default) =>
         session.RunWithReauthAsync(
             () => TrophyTitlesCoreAsync(session, limit, cancellationToken), cancellationToken);
@@ -49,7 +51,7 @@ public sealed class PsnTrophyClient : IPsnTrophyClient
             var query = new Dictionary<string, string?>(StringComparer.Ordinal)
             {
                 [LimitQueryKey] = pageLimit.ToString(CultureInfo.InvariantCulture),
-                ["offset"] = offset.ToString(CultureInfo.InvariantCulture),
+                [OffsetQueryKey] = offset.ToString(CultureInfo.InvariantCulture),
             };
 
             using var response = await session.GetAsync(

@@ -11,6 +11,9 @@ using Microsoft.Extensions.Configuration;
 [Trait("Category", "Unit")]
 public sealed class StoreCatalogCrawlWorkerTests
 {
+    private const int OnePage = 1;
+    private const int StartOfTheCategory = 0;
+
     private const int PaceThatNeverSleeps = 0;
 
     private static readonly DisplayPrice WalkedBasePrice =
@@ -23,7 +26,7 @@ public sealed class StoreCatalogCrawlWorkerTests
 
     private static readonly int ConfiguredPagesPerRun = Generated.NewBatchLimitAboveAFewCandidates();
 
-    private static readonly int ConfiguredRewalkDays = Random.Shared.Next(2, 30);
+    private static readonly int ConfiguredRewalkDays = Generated.NewBatchLimitAboveAFewCandidates();
 
     [Fact]
     public async Task ProcessAsync_AdmitsAFullGameAndSavesTheResumeOffset_WhenACategoryPageCarriesOne()
@@ -37,17 +40,22 @@ public sealed class StoreCatalogCrawlWorkerTests
         var dataSource = Database(categoryId, prefix);
         dataSource.Enqueue(FakeDbCommand.WithScalarResult(null));
         dataSource.Enqueue(FakeDbCommand.WithScalarResult(admittedGameId));
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
 
         // Act
         var outcome = await Worker(dataSource, store).ProcessAsync(
             PagesPerRun, TimeSpan.Zero, new JobTimeBudget(), TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(new StoreCatalogCrawlOutcome(1, 1, 1, null), outcome);
+        var onePageAdmittingOneGame = new StoreCatalogCrawlOutcome(
+            PagesRead: OnePage,
+            ProductsSeen: ElementCountConstants.Single,
+            GamesCreated: ElementCountConstants.Single,
+            StoppedReason: null);
+        Assert.Equal(onePageAdmittingOneGame, outcome);
         var insert = Assert.Single(dataSource.ExecutedCommands, Executed("INSERT INTO games"));
         Assert.Equal(product.Name, insert.Parameters[CuratorSqlParameters.CanonicalTitle].Value);
         var enrichment = Assert.Single(dataSource.ExecutedCommands, Executed("INSERT INTO game_enrichment"));
@@ -60,7 +68,7 @@ public sealed class StoreCatalogCrawlWorkerTests
         Assert.Equal(WalkedDiscountedPrice.Cents, cache.Parameters[CuratorSqlParameters.PriceDiscountedCents].Value);
         Assert.True(cache.Parameters[CuratorSqlParameters.PricePresent].Value is true, "the walk paid for this price, so it is stored");
         var progress = Assert.Single(dataSource.ExecutedCommands, Executed("UPDATE store_crawl_categories"));
-        Assert.Equal(1, progress.Parameters[CuratorSqlParameters.NextOffset].Value);
+        Assert.Equal(ElementCountConstants.Single, progress.Parameters[CuratorSqlParameters.NextOffset].Value);
         Assert.True(progress.Parameters[CuratorSqlParameters.Completed].Value is true);
     }
 
@@ -73,14 +81,14 @@ public sealed class StoreCatalogCrawlWorkerTests
         var bundle = FullGame() with { Classification = Generated.NewGameTitle() };
         var store = new FakeStoreCatalogClient(Page(prefix, isLast: true, products: bundle));
         var dataSource = Database(categoryId, prefix);
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
 
         // Act
         var outcome = await Worker(dataSource, store).ProcessAsync(
             PagesPerRun, TimeSpan.Zero, new JobTimeBudget(), TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(0, outcome.GamesCreated);
+        Assert.Equal(ElementCountConstants.None, outcome.GamesCreated);
         Assert.DoesNotContain(dataSource.ExecutedCommands, command => Executed("INSERT INTO games")(command));
     }
 
@@ -110,7 +118,7 @@ public sealed class StoreCatalogCrawlWorkerTests
         // Arrange
         var categoryId = Guid.NewGuid();
         var prefix = Generated.NewGameTitle();
-        var cappedTotal = Random.Shared.Next(1000, 10000);
+        var cappedTotal = Generated.NewCountCeiling();
         var store = new FakeStoreCatalogClient(new StoreCategoryGrid
         {
             ReportingName = prefix,
@@ -172,16 +180,16 @@ public sealed class StoreCatalogCrawlWorkerTests
         var existingGameId = Generated.NewGameId();
         var dataSource = Database(categoryId, prefix);
         dataSource.Enqueue(FakeDbCommand.WithScalarResult(existingGameId));
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
 
         // Act
         var outcome = await Worker(dataSource, store).ProcessAsync(
-            1, TimeSpan.Zero, new JobTimeBudget(), TestContext.Current.CancellationToken);
+            OnePage, TimeSpan.Zero, new JobTimeBudget(), TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(1, outcome.PagesRead);
+        Assert.Equal(OnePage, outcome.PagesRead);
         Assert.Single(store.Requests);
     }
 
@@ -189,9 +197,9 @@ public sealed class StoreCatalogCrawlWorkerTests
     public void NextOffset_AdvancesByTheProductsActuallyReturned_WhenTheGatewayReportsASmallerOffset()
     {
         // Arrange
-        var requestedOffset = Random.Shared.Next(100, 1000);
-        var productCount = Random.Shared.Next(1, 100);
-        var pageInfo = new StoreCategoryPageInfo { Offset = 0 };
+        var requestedOffset = Generated.NewCount();
+        var productCount = Generated.NewPageSize();
+        var pageInfo = new StoreCategoryPageInfo { Offset = StartOfTheCategory };
 
         // Act
         var next = StoreCatalogCrawlWorker.NextOffset(pageInfo, requestedOffset, productCount);
@@ -204,10 +212,10 @@ public sealed class StoreCatalogCrawlWorkerTests
     public void NextOffset_StillAdvances_WhenAPageCarriesNoProducts()
     {
         // Arrange
-        var requestedOffset = Random.Shared.Next(100, 1000);
+        var requestedOffset = Generated.NewCount();
 
         // Act
-        var next = StoreCatalogCrawlWorker.NextOffset(pageInfo: null, requestedOffset, 0);
+        var next = StoreCatalogCrawlWorker.NextOffset(pageInfo: null, requestedOffset, ElementCountConstants.None);
 
         // Assert
         Assert.Equal(requestedOffset + 1, next);
@@ -219,7 +227,7 @@ public sealed class StoreCatalogCrawlWorkerTests
         // Arrange
         var categoryId = Guid.NewGuid();
         var prefix = Generated.NewGameTitle();
-        var savedOffset = Random.Shared.Next(100, 1000);
+        var savedOffset = Generated.NewCount();
         var store = new FakeStoreCatalogClient(Page(prefix, isLast: true));
         var dataSource = Database(new SeededCategory(categoryId, prefix, savedOffset, null));
 
@@ -238,7 +246,7 @@ public sealed class StoreCatalogCrawlWorkerTests
         var categoryId = Guid.NewGuid();
         var prefix = Generated.NewGameTitle();
         var completedAt = DateTimeOffset.UtcNow.AddDays(-(ConfiguredRewalkDays + 1));
-        var savedOffset = Random.Shared.Next(100, 1000);
+        var savedOffset = Generated.NewCount();
         var store = new FakeStoreCatalogClient(Page(prefix, isLast: true));
         var dataSource = Database(
             new SeededCategory(categoryId, prefix, savedOffset, completedAt));
@@ -248,7 +256,7 @@ public sealed class StoreCatalogCrawlWorkerTests
             PagesPerRun, TimeSpan.Zero, new JobTimeBudget(), TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(0, Assert.Single(store.Requests).Offset);
+        Assert.Equal(StartOfTheCategory, Assert.Single(store.Requests).Offset);
         Assert.Single(dataSource.ExecutedCommands, Executed("walk_completed_at = NULL"));
     }
 
@@ -258,10 +266,10 @@ public sealed class StoreCatalogCrawlWorkerTests
         // Arrange
         var categoryId = Guid.NewGuid();
         var prefix = Generated.NewGameTitle();
-        var savedOffset = Random.Shared.Next(100, 1000);
+        var savedOffset = Generated.NewCount();
         var store = new FakeStoreCatalogClient(Page(prefix, isLast: true));
         var dataSource = Database(
-            new SeededCategory(categoryId, prefix, savedOffset, DateTimeOffset.UtcNow.AddDays(-1)));
+            new SeededCategory(categoryId, prefix, savedOffset, DateTimeOffset.UtcNow.AddDays(-(ConfiguredRewalkDays - 1))));
 
         // Act
         await Worker(dataSource, store).ProcessAsync(
@@ -321,8 +329,8 @@ public sealed class StoreCatalogCrawlWorkerTests
             Page(emptyPrefix, isLast: false),
             Page(walkablePrefix, isLast: true, products: bundle));
         var dataSource = Database(
-            new SeededCategory(emptyCategoryId, emptyPrefix, 0, null),
-            new SeededCategory(walkableCategoryId, walkablePrefix, 0, null));
+            new SeededCategory(emptyCategoryId, emptyPrefix, StartOfTheCategory, null),
+            new SeededCategory(walkableCategoryId, walkablePrefix, StartOfTheCategory, null));
 
         // Act
         var outcome = await Worker(dataSource, store).ProcessAsync(
@@ -375,7 +383,7 @@ public sealed class StoreCatalogCrawlWorkerTests
             ReportingName = reportingName,
             PageInfo = new StoreCategoryPageInfo
             {
-                Offset = 0,
+                Offset = StartOfTheCategory,
                 TotalCount = products.Length,
                 IsLast = isLast,
             },
@@ -383,7 +391,7 @@ public sealed class StoreCatalogCrawlWorkerTests
         };
 
     private static FakeDbDataSource Database(Guid categoryId, string reportingNamePrefix) =>
-        Database(new SeededCategory(categoryId, reportingNamePrefix, 0, null));
+        Database(new SeededCategory(categoryId, reportingNamePrefix, StartOfTheCategory, null));
 
     private static FakeDbDataSource Database(params SeededCategory[] seeded)
     {

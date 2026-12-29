@@ -8,6 +8,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using Functions.Curator;
 using Functions.Curator.Library;
 using Functions.Curator.Psn;
 using Functions.Tests.Unit.TestSupport;
@@ -140,7 +141,7 @@ public sealed class IngestionServiceTests
     {
         // Arrange
         var neverMappedName = Generated.NewJsonPropertyName();
-        var neverMappedValue = Random.Shared.Next(1, 1_000);
+        var neverMappedValue = Generated.NewCount();
         var dataSource = SeededDataSource(snapshotCount: OneEntitlement);
         var (service, session) = await ServiceAsync(
             dataSource,
@@ -155,7 +156,7 @@ public sealed class IngestionServiceTests
 
         // Assert
         var batch = Assert.IsType<string>(
-            ParamValue(dataSource.ExecutedCommands[1], EntitlementPullRepository.BatchParameter));
+            ParamValue(dataSource.ExecutedCommands[1], CuratorSqlParameters.Batch));
         using var persisted = JsonDocument.Parse(batch);
         var raw = persisted.RootElement[0].GetProperty(EntitlementSnapshotColumns.Raw);
         Assert.Equal(neverMappedValue, raw.GetProperty(neverMappedName).GetInt32());
@@ -176,7 +177,7 @@ public sealed class IngestionServiceTests
         // Assert
         Assert.Equal(
             IngestionService.LiveSource,
-            ParamValue(dataSource.ExecutedCommands[0], EntitlementPullRepository.SourceParameter));
+            ParamValue(dataSource.ExecutedCommands[0], CuratorSqlParameters.Source));
     }
 
     [Fact]
@@ -197,7 +198,7 @@ public sealed class IngestionServiceTests
         Assert.Empty(snapshots);
         Assert.Equal(
             NoEntitlements,
-            ParamValue(Assert.Single(dataSource.ExecutedCommands), EntitlementPullRepository.EntryCountParameter));
+            ParamValue(Assert.Single(dataSource.ExecutedCommands), CuratorSqlParameters.EntryCount));
     }
 
     [Fact]
@@ -259,14 +260,14 @@ public sealed class IngestionServiceTests
         // Assert
         Assert.Equal(
             entitlements.Length,
-            ParamValue(dataSource.ExecutedCommands[0], EntitlementPullRepository.EntryCountParameter));
+            ParamValue(dataSource.ExecutedCommands[0], CuratorSqlParameters.EntryCount));
     }
 
     [Fact]
     public async Task IngestAsync_PassesTheRequestedLimitThroughToPsn()
     {
         // Arrange
-        var requestedLimit = Random.Shared.Next(1, PsnLibraryClient.PageSize);
+        var requestedLimit = Random.Shared.Next(PsnLibraryClient.PageSize - 1) + 1;
         var libraryLargerThanTheLimit = requestedLimit + Generated.NewEntitlementsBeyondTheLimit();
         var dataSource = SeededDataSource(snapshotCount: requestedLimit);
         PsnEntitlementPayload[] firstPage =
@@ -312,7 +313,7 @@ public sealed class IngestionServiceTests
 
         // Assert
         Assert.IsType<PsnAuthException>(exception);
-        Assert.Equal(0, dataSource.ConnectionsCreated);
+        Assert.Equal(ElementCountConstants.None, dataSource.ConnectionsCreated);
     }
 
     private static async Task<(IngestionService Service, PsnSession Session)> ServiceAsync(
@@ -339,7 +340,7 @@ public sealed class IngestionServiceTests
             new PsnTokenResponse
             {
                 AccessToken = Generated.NewAccessToken(),
-                ExpiresIn = Random.Shared.Next(600, 90_000),
+                ExpiresIn = Generated.NewExpiresInSeconds(),
                 AccessTokenExpiresAt = Generated.NewUnexpiredAccessTokenExpiry(),
             },
             TestContext.Current.CancellationToken);

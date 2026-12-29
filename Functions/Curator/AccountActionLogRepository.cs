@@ -21,6 +21,22 @@ public sealed class AccountActionLogRepository
 
     public const string OutcomeWriteFailedEvent = "curator.audit.outcome-write-failed";
 
+    private const string LogActionSql = """
+        INSERT INTO account_action_log (identity_sub, action, detail)
+        VALUES (@identity_sub, @action, @detail)
+        """;
+
+    private const string BeginActionSql = """
+        INSERT INTO account_action_log (identity_sub, action, detail, outcome)
+        VALUES (@identity_sub, @action, @detail, @outcome)
+        RETURNING log_id
+        """;
+
+    private const string FinishActionSql = """
+        UPDATE account_action_log SET outcome = @outcome, detail = COALESCE(@detail, detail)
+        WHERE log_id = @log_id AND outcome = @started
+        """;
+
     private readonly DbDataSource _dataSource;
 
     public AccountActionLogRepository(DbDataSource dataSource) => _dataSource = dataSource;
@@ -36,10 +52,7 @@ public sealed class AccountActionLogRepository
     {
         await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
         await using var cmd = connection.CreateCommand();
-        cmd.CommandText = """
-            INSERT INTO account_action_log (identity_sub, action, detail)
-            VALUES (@identity_sub, @action, @detail)
-            """;
+        cmd.CommandText = LogActionSql;
         cmd.AddParam(CuratorSqlParameters.IdentitySub, identitySub);
         cmd.AddParam(CuratorSqlParameters.Action, action);
         cmd.AddParam(CuratorSqlParameters.Detail, detail);
@@ -54,11 +67,7 @@ public sealed class AccountActionLogRepository
     {
         await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
         await using var cmd = connection.CreateCommand();
-        cmd.CommandText = """
-            INSERT INTO account_action_log (identity_sub, action, detail, outcome)
-            VALUES (@identity_sub, @action, @detail, @outcome)
-            RETURNING log_id
-            """;
+        cmd.CommandText = BeginActionSql;
         cmd.AddParam(CuratorSqlParameters.IdentitySub, identitySub);
         cmd.AddParam(CuratorSqlParameters.Action, action);
         cmd.AddParam(CuratorSqlParameters.Detail, detail);
@@ -72,10 +81,7 @@ public sealed class AccountActionLogRepository
     {
         await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
         await using var cmd = connection.CreateCommand();
-        cmd.CommandText = """
-            UPDATE account_action_log SET outcome = @outcome, detail = COALESCE(@detail, detail)
-            WHERE log_id = @log_id AND outcome = @started
-            """;
+        cmd.CommandText = FinishActionSql;
         cmd.AddParam(CuratorSqlParameters.Outcome, outcome);
         cmd.AddParam(CuratorSqlParameters.Detail, detail);
         cmd.AddParam(CuratorSqlParameters.LogId, logId);

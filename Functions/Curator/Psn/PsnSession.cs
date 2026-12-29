@@ -1,5 +1,7 @@
 namespace Functions.Curator.Psn;
 
+using System.Collections.Frozen;
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
@@ -36,17 +38,23 @@ public sealed class PsnSession : IAsyncDisposable
     internal const string LocationHeaderName = "Location";
     internal const string AuthorizePath = "/api/authz/v3/oauth/authorize";
     internal const string TokenPath = "/api/authz/v3/oauth/token";
+    internal const string NoNpssoRefusal = "No npsso cookie available to bootstrap a new session.";
+    internal const string NoRefreshTokenRefusal = "No refresh token available.";
+    internal const string TokenBodyNotJsonRefusal = "PSN token exchange returned a body that is not JSON.";
+    internal const string MissingAccessTokenRefusal = "PSN token exchange response is missing access_token.";
+    internal const string CookieHeaderName = "Cookie";
+    internal const string NpssoCookieName = "npsso";
+    internal const int MaxRejectionBodyLength = 200;
 
-    internal static readonly HashSet<string> AllowedHosts = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "ca.account.sony.com",
+    internal static readonly FrozenSet<string> AllowedHosts = FrozenSet.Create(
+        StringComparer.OrdinalIgnoreCase,
+        AuthHost,
         "m.np.playstation.com",
         "web.np.playstation.com",
         "accounts.api.playstation.com",
         "dms.api.playstation.com",
         "us-prof.np.community.playstation.net",
-        "commerce.api.np.km.playstation.net",
-    };
+        "commerce.api.np.km.playstation.net");
 
     internal static readonly string RedirectUri = RedirectScheme + Uri.SchemeDelimiter + RedirectHost;
 
@@ -64,6 +72,11 @@ public sealed class PsnSession : IAsyncDisposable
 
     private const string DefaultUserAgent =
         "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Mobile Safari/537.36";
+
+    private const string RefusalWithStatusFormat = "{0} (status {1}).";
+    private const string RequestedWithHeaderName = "X-Requested-With";
+    private const string AndroidPackageName = "com.scee.psxandroid";
+    private const int KeyAndValue = 2;
 
     private static readonly string AuthorizeUrl = Uri.UriSchemeHttps + Uri.SchemeDelimiter + AuthHost + AuthorizePath;
 
@@ -261,6 +274,9 @@ public sealed class PsnSession : IAsyncDisposable
         return new Uri(builder.ToString(), UriKind.Absolute);
     }
 
+    private static string WithStatus(string refusal, HttpStatusCode statusCode) =>
+        string.Format(CultureInfo.InvariantCulture, RefusalWithStatusFormat, refusal, (int)statusCode);
+
     private static string? RawHeaderValue(HttpResponseMessage response, string name) =>
         response.Headers.TryGetValues(name, out var values) ? values.FirstOrDefault() : null;
 
@@ -276,9 +292,9 @@ public sealed class PsnSession : IAsyncDisposable
         var queryStart = queryIndex + 1;
         foreach (var pair in locationHeader[queryStart..].Split('&', StringSplitOptions.RemoveEmptyEntries))
         {
-            var parts = pair.Split('=', 2);
+            var parts = pair.Split('=', KeyAndValue);
             var key = Uri.UnescapeDataString(parts[0]);
-            var value = parts.Length > 1 ? Uri.UnescapeDataString(parts[1]) : string.Empty;
+            var value = Uri.UnescapeDataString(string.Concat(parts.Skip(1)));
             result[key] = value;
         }
 
@@ -310,34 +326,33 @@ public sealed class PsnSession : IAsyncDisposable
     {
         if (string.IsNullOrWhiteSpace(_npsso))
         {
-            throw Rejection("No npsso cookie available to bootstrap a new session.");
+            throw Rejection(NoNpssoRefusal);
         }
 
         var code = await AuthorizationCodeAsync(cancellationToken).ConfigureAwait(false);
-        await ExchangeAsync("authorization_code", code, refreshToken: null, cancellationToken).ConfigureAwait(false);
+        await ExchangeAsync(PsnOAuth.AuthorizationCodeGrant, code, refreshToken: null, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<string> AuthorizationCodeAsync(CancellationToken cancellationToken)
     {
         var query = new Dictionary<string, string?>
         {
-            ["access_type"] = "offline",
-            ["client_id"] = ClientId,
-            ["redirect_uri"] = RedirectUri,
-            ["scope"] = Scope,
-            ["response_type"] = "code",
-            ["cid"] = _cid,
+            [PsnOAuth.AccessTypeField] = PsnOAuth.OfflineAccess,
+            [PsnOAuth.ClientIdField] = ClientId,
+            [PsnOAuth.RedirectUriField] = RedirectUri,
+            [PsnOAuth.ScopeField] = Scope,
+            [PsnOAuth.ResponseTypeField] = PsnOAuth.CodeResponse,
+            [PsnOAuth.CorrelationIdField] = _cid,
         };
 
         using var request = new HttpRequestMessage(HttpMethod.Get, BuildUrl(new Uri(AuthorizeUrl, UriKind.Absolute), query));
-        request.Headers.TryAddWithoutValidation("Cookie", $"npsso={_npsso}");
-        request.Headers.TryAddWithoutValidation("X-Requested-With", "com.scee.psxandroid");
+        request.Headers.TryAddWithoutValidation(CookieHeaderName, $"{NpssoCookieName}={_npsso}");
+        request.Headers.TryAddWithoutValidation(RequestedWithHeaderName, AndroidPackageName);
 
         using var response = await ThrottledSendAsync(request, cancellationToken).ConfigureAwait(false);
         if (RawHeaderValue(response, LocationHeaderName) is not { } location)
         {
-            throw Rejection(
-                $"{AuthorizationNoRedirectRefusal} (status {(int)response.StatusCode}).");
+            throw Rejection(WithStatus(AuthorizationNoRedirectRefusal, response.StatusCode));
         }
 
         var query2 = ParseQueryString(location);
@@ -349,8 +364,7 @@ public sealed class PsnSession : IAsyncDisposable
 
         if (!query2.TryGetValue(AuthorizationCodeQueryKey, out var code))
         {
-            throw Rejection(
-                $"{AuthorizationCodeMissingRefusal} (status {(int)response.StatusCode}).");
+            throw Rejection(WithStatus(AuthorizationCodeMissingRefusal, response.StatusCode));
         }
 
         return code;
@@ -360,30 +374,30 @@ public sealed class PsnSession : IAsyncDisposable
     {
         if (TokenResponse?.RefreshToken is not { Length: > 0 } refreshToken)
         {
-            throw Rejection("No refresh token available.");
+            throw Rejection(NoRefreshTokenRefusal);
         }
 
-        await ExchangeAsync("refresh_token", code: null, refreshToken, cancellationToken).ConfigureAwait(false);
+        await ExchangeAsync(PsnOAuth.RefreshTokenGrant, code: null, refreshToken, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task ExchangeAsync(string grantType, string? code, string? refreshToken, CancellationToken cancellationToken)
     {
         var data = new Dictionary<string, string>
         {
-            ["grant_type"] = grantType,
-            ["scope"] = Scope,
-            ["token_format"] = "jwt",
+            [PsnOAuth.GrantTypeField] = grantType,
+            [PsnOAuth.ScopeField] = Scope,
+            [PsnOAuth.TokenFormatField] = PsnOAuth.JwtTokenFormat,
         };
         if (code is not null)
         {
-            data["code"] = code;
-            data["redirect_uri"] = RedirectUri;
-            data["cid"] = _cid;
+            data[PsnOAuth.CodeField] = code;
+            data[PsnOAuth.RedirectUriField] = RedirectUri;
+            data[PsnOAuth.CorrelationIdField] = _cid;
         }
 
         if (refreshToken is not null)
         {
-            data["refresh_token"] = refreshToken;
+            data[PsnOAuth.RefreshTokenField] = refreshToken;
         }
 
         using var request = new HttpRequestMessage(HttpMethod.Post, TokenUrl);
@@ -396,7 +410,7 @@ public sealed class PsnSession : IAsyncDisposable
         var statusCode = (int)response.StatusCode;
         if (TokenRejectionStatusCodes.Contains(statusCode))
         {
-            var snippet = body.Length > 200 ? body[..200] : body;
+            var snippet = body.Length > MaxRejectionBodyLength ? body[..MaxRejectionBodyLength] : body;
             throw Rejection($"{TokenExchangeFailure} ({statusCode}): {snippet}");
         }
 
@@ -409,12 +423,12 @@ public sealed class PsnSession : IAsyncDisposable
         }
         catch (JsonException exception)
         {
-            throw Rejection("PSN token exchange returned a body that is not JSON.", exception);
+            throw Rejection(TokenBodyNotJsonRefusal, exception);
         }
 
         if (parsed?.AccessToken is not { Length: > 0 } accessToken)
         {
-            throw Rejection("PSN token exchange response is missing access_token.");
+            throw Rejection(MissingAccessTokenRefusal);
         }
 
         if (parsed.ExpiresIn is not { } expiresIn)

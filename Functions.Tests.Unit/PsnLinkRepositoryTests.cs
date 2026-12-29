@@ -53,7 +53,7 @@ public sealed class PsnLinkRepositoryTests
     {
         // Arrange
         var dataSource = new FakeDbDataSource();
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         var repository = new PsnLinkRepository(dataSource);
 
         // Act
@@ -73,7 +73,7 @@ public sealed class PsnLinkRepositoryTests
     {
         // Arrange
         var dataSource = new FakeDbDataSource();
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(0));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsNoRows());
         var repository = new PsnLinkRepository(dataSource);
 
         // Act
@@ -89,7 +89,7 @@ public sealed class PsnLinkRepositoryTests
     {
         // Arrange
         var dataSource = new FakeDbDataSource();
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         var repository = new PsnLinkRepository(dataSource);
 
         // Act
@@ -107,7 +107,7 @@ public sealed class PsnLinkRepositoryTests
     {
         // Arrange
         var dataSource = new FakeDbDataSource();
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         var repository = new PsnLinkRepository(dataSource);
 
         var accessTokenExpiry = NewAccessTokenExpiry();

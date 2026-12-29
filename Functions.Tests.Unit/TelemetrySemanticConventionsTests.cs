@@ -34,7 +34,7 @@ public sealed class TelemetrySemanticConventionsTests
         // Arrange
         var operatorValueToRestore =
             Environment.GetEnvironmentVariable(Telemetry.SemanticConventions.StabilityOptInVariable);
-        var operatorChosenOptIn = Generated.LowercaseToken(8);
+        var operatorChosenOptIn = Generated.NewLettersOnlyToken();
         Environment.SetEnvironmentVariable(
             Telemetry.SemanticConventions.StabilityOptInVariable, operatorChosenOptIn);
 

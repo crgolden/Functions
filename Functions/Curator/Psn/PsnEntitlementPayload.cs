@@ -10,31 +10,31 @@ public sealed record PsnEntitlementPayload
     [JsonPropertyName(IdPropertyName)]
     public string? Id { get; init; }
 
-    [JsonPropertyName("productId")]
+    [JsonPropertyName(PsnJsonNames.ProductId)]
     public string? ProductId { get; init; }
 
-    [JsonPropertyName("skuId")]
+    [JsonPropertyName(PsnJsonNames.SkuId)]
     public string? SkuId { get; init; }
 
-    [JsonPropertyName("activeFlag")]
+    [JsonPropertyName(PsnJsonNames.ActiveFlag)]
     public bool? ActiveFlag { get; init; }
 
-    [JsonPropertyName("activeDate")]
+    [JsonPropertyName(PsnJsonNames.ActiveDate)]
     public DateTimeOffset? ActiveDate { get; init; }
 
-    [JsonPropertyName("isGame")]
+    [JsonPropertyName(PsnJsonNames.IsGame)]
     public bool? IsGame { get; init; }
 
-    [JsonPropertyName("gameMeta")]
+    [JsonPropertyName(PsnJsonNames.GameMeta)]
     public PsnGameMeta? GameMeta { get; init; }
 
-    [JsonPropertyName("titleMeta")]
+    [JsonPropertyName(PsnJsonNames.TitleMeta)]
     public PsnTitleMeta? TitleMeta { get; init; }
 
-    [JsonPropertyName("conceptMeta")]
+    [JsonPropertyName(PsnJsonNames.ConceptMeta)]
     public PsnConceptMeta? ConceptMeta { get; init; }
 
-    [JsonPropertyName("entitlementAttributes")]
+    [JsonPropertyName(PsnJsonNames.EntitlementAttributes)]
     [AllowNull]
     public IReadOnlyList<PsnEntitlementAttribute> EntitlementAttributes { get => field; init => field = value ?? []; } = [];
 }

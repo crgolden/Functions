@@ -100,7 +100,7 @@ public sealed class CuratorServiceCollectionExtensionsTests
         var resolution = ResolveEveryReachableSingleton(services);
 
         // Assert
-        Assert.NotEqual(0, resolution.Examined);
+        Assert.NotEqual(ElementCountConstants.None, resolution.Examined);
         Assert.Empty(resolution.Failures);
     }
 
@@ -116,7 +116,7 @@ public sealed class CuratorServiceCollectionExtensionsTests
         var resolution = ResolveEveryReachableSingleton(services);
 
         // Assert
-        Assert.Equal(1, resolution.Examined);
+        Assert.Equal(ElementCountConstants.Single, resolution.Examined);
         Assert.Single(resolution.Failures);
     }
 

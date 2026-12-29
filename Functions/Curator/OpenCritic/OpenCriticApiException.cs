@@ -1,11 +1,14 @@
 namespace Functions.Curator.OpenCritic;
 
+using System.Globalization;
 using Functions.Curator.Enrichment;
 
 public sealed class OpenCriticApiException : Exception, IProviderApiFailure
 {
+    private const string FailedStatusFormat = "OpenCritic request failed with status {0}";
+
     public OpenCriticApiException(int statusCode, double? retryAfterSeconds, string? providerDetail)
-        : base($"OpenCritic request failed with status {statusCode}")
+        : base(string.Format(CultureInfo.InvariantCulture, FailedStatusFormat, statusCode))
     {
         StatusCode = statusCode;
         RetryAfterSeconds = retryAfterSeconds;

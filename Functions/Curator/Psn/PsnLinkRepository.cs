@@ -5,6 +5,17 @@ using Functions.Extensions;
 
 public sealed class PsnLinkRepository
 {
+    private const string GetLinkSql = "SELECT token_response_enc, harvest_trophies FROM psn_links WHERE identity_sub = @identity_sub";
+
+    private const string UpdateTokenSql = """
+        UPDATE psn_links
+        SET token_response_enc = @token_response_enc,
+            access_token_expires_at = @access_token_expires_at,
+            refresh_token_expires_at = @refresh_token_expires_at,
+            updated_at = now()
+        WHERE identity_sub = @identity_sub
+        """;
+
     private readonly DbDataSource _dataSource;
 
     public PsnLinkRepository(DbDataSource dataSource) => _dataSource = dataSource;
@@ -13,7 +24,7 @@ public sealed class PsnLinkRepository
     {
         await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
         await using var cmd = connection.CreateCommand();
-        cmd.CommandText = "SELECT token_response_enc, harvest_trophies FROM psn_links WHERE identity_sub = @identity_sub";
+        cmd.CommandText = GetLinkSql;
         cmd.AddParam(CuratorSqlParameters.IdentitySub, identitySub);
 
         await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
@@ -34,14 +45,7 @@ public sealed class PsnLinkRepository
     {
         await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
         await using var cmd = connection.CreateCommand();
-        cmd.CommandText = """
-            UPDATE psn_links
-            SET token_response_enc = @token_response_enc,
-                access_token_expires_at = @access_token_expires_at,
-                refresh_token_expires_at = @refresh_token_expires_at,
-                updated_at = now()
-            WHERE identity_sub = @identity_sub
-            """;
+        cmd.CommandText = UpdateTokenSql;
         cmd.AddParam(CuratorSqlParameters.TokenResponseEnc, tokenResponseEnc);
         cmd.AddParam(CuratorSqlParameters.AccessTokenExpiresAt, ToTimestamp(accessTokenExpiresAt));
         cmd.AddParam(CuratorSqlParameters.RefreshTokenExpiresAt, ToTimestamp(refreshTokenExpiresAt));

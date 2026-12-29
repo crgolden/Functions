@@ -1,6 +1,7 @@
 namespace Functions.Curator.Store;
 
 using System.Diagnostics;
+using System.Globalization;
 using Functions.Curator.Jobs;
 using Functions.Extensions;
 using Microsoft.Azure.Functions.Worker;
@@ -17,6 +18,7 @@ public sealed class StoreCatalogCrawlWorker
     public const string StoppedByPageBudget = "page_budget";
     public const string StoppedByRenamedCategory = "category_renamed";
     public const string StoppedByNoProducts = "no_products";
+    internal const string Schedule = "0 0 */3 * * *";
 
     private const string CrawlContendedEvent = "curator.store.crawl-contended";
     private const string TimeBudgetEvent = "curator.store.crawl-time-budget";
@@ -24,6 +26,10 @@ public sealed class StoreCatalogCrawlWorker
     private const string StoreUnreachableEvent = "curator.store.crawl-unreachable";
     private const string CategoryRenamedEvent = "curator.store.crawl-category-renamed";
     private const string NoProductsEvent = "curator.store.crawl-no-products";
+    private const string CrawlContendedDetail = "Another crawl holds the lock.";
+    private const string TimeBudgetDetail = "The crawl stopped on its time budget.";
+    private const string CategoryRenamedFormat = "The {0} category {1} answers to {2}, not {3}.";
+    private const string NoProductsFormat = "The {0} category {1} reports {2} products and returns none, so it is not a walkable category.";
 
     private readonly StoreCatalogCrawlRepository _repository;
     private readonly IStoreGatewayClient _store;
@@ -46,7 +52,7 @@ public sealed class StoreCatalogCrawlWorker
 
     [Function(nameof(StoreCatalogCrawlWorker))]
     public Task Run(
-        [TimerTrigger("0 0 */3 * * *")] TimerInfo timer,
+        [TimerTrigger(Schedule)] TimerInfo timer,
         CancellationToken cancellationToken) =>
         ProcessAsync(_pagesPerRun, _pace, new JobTimeBudget(), cancellationToken);
 
@@ -59,7 +65,7 @@ public sealed class StoreCatalogCrawlWorker
         await using var crawl = await _repository.TryLockCrawlAsync(cancellationToken).ConfigureAwait(false);
         if (!crawl.Acquired)
         {
-            Telemetry.Tracing.RecordHandledFailure(CrawlContendedEvent, "Another crawl holds the lock.");
+            Telemetry.Tracing.RecordHandledFailure(CrawlContendedEvent, CrawlContendedDetail);
             return new StoreCatalogCrawlOutcome(0, 0, 0, StoppedByContention);
         }
 
@@ -76,7 +82,7 @@ public sealed class StoreCatalogCrawlWorker
 
             if (timeBudget.Expired)
             {
-                Telemetry.Tracing.RecordHandledFailure(TimeBudgetEvent, "The crawl stopped on its time budget.");
+                Telemetry.Tracing.RecordHandledFailure(TimeBudgetEvent, TimeBudgetDetail);
                 tally.Stop(StoppedByTimeBudget);
                 break;
             }
@@ -130,7 +136,13 @@ public sealed class StoreCatalogCrawlWorker
             {
                 Telemetry.Tracing.RecordHandledFailure(
                     CategoryRenamedEvent,
-                    $"The {category.Platform} category {category.CategoryId} answers to {page.ReportingName}, not {category.ReportingNamePrefix}.");
+                    string.Format(
+                        CultureInfo.InvariantCulture,
+                        CategoryRenamedFormat,
+                        category.Platform,
+                        category.CategoryId,
+                        page.ReportingName,
+                        category.ReportingNamePrefix));
                 tally.EndRun(StoppedByRenamedCategory);
                 return;
             }
@@ -141,7 +153,12 @@ public sealed class StoreCatalogCrawlWorker
             {
                 Telemetry.Tracing.RecordHandledFailure(
                     NoProductsEvent,
-                    $"The {category.Platform} category {category.CategoryId} reports {page.PageInfo?.TotalCount ?? 0} products and returns none, so it is not a walkable category.");
+                    string.Format(
+                        CultureInfo.InvariantCulture,
+                        NoProductsFormat,
+                        category.Platform,
+                        category.CategoryId,
+                        page.PageInfo?.TotalCount ?? 0));
                 tally.Stop(StoppedByNoProducts);
                 return;
             }

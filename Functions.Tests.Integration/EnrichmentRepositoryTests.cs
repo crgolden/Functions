@@ -120,7 +120,7 @@ public sealed class EnrichmentRepositoryTests : IAsyncLifetime
     public async Task SaveRawgCacheAsync_StoresRawAsQueryableJsonbRatherThanText()
     {
         var title = Generated.NewTitle();
-        var rawgGameId = Random.Shared.Next(1, 1_000_000);
+        var rawgGameId = Generated.NewRawgGameId();
         var nestedValue = Generated.NewFieldValue();
         var repository = new EnrichmentRepository(_database.DataSource);
         TrackRawg(title);
@@ -137,8 +137,8 @@ public sealed class EnrichmentRepositoryTests : IAsyncLifetime
     public async Task SaveRawgCacheAsync_ForTheSameNormalizedTitle_UpdatesTheRowRatherThanInsertingASecond()
     {
         var title = Generated.NewTitle();
-        var firstRawgGameId = Random.Shared.Next(1, 500_000);
-        var secondRawgGameId = Random.Shared.Next(500_001, 1_000_000);
+        var firstRawgGameId = Generated.NewRawgGameId();
+        var secondRawgGameId = firstRawgGameId + 1;
         var repository = new EnrichmentRepository(_database.DataSource);
         TrackRawg(title);
         await repository.SaveRawgCacheAsync(title, firstRawgGameId, JsonSerializer.Serialize(new { id = firstRawgGameId }), Token);
@@ -148,7 +148,7 @@ public sealed class EnrichmentRepositoryTests : IAsyncLifetime
         var rows = await _database.ScalarAsync<long>(RawgRowCountSql, Token, RawgMatcher.Normalize(title));
         var storedRawgGameId = await _database.ScalarAsync<int>(RawgGameIdSql, Token, RawgMatcher.Normalize(title));
 
-        Assert.Equal(1L, rows);
+        Assert.Equal(ElementCountConstants.Single, rows);
         Assert.Equal(secondRawgGameId, storedRawgGameId);
     }
 
@@ -170,9 +170,9 @@ public sealed class EnrichmentRepositoryTests : IAsyncLifetime
     public async Task GetRawgCacheAsync_ReadsBackAnEntryStoredUnderATypographicApostrophe()
     {
         var typographicApostrophe = '’';
-        var stored = Generated.NewTitle($"{Generated.LowercaseToken(6)}{typographicApostrophe}{Generated.LowercaseToken(1)}");
+        var stored = Generated.NewTitle($"{Generated.NewLettersOnlyToken()}{typographicApostrophe}{Generated.NewLowercaseLetter()}");
         var lookup = stored.Replace(typographicApostrophe, '\'');
-        var rawgGameId = Random.Shared.Next(1, 1_000_000);
+        var rawgGameId = Generated.NewRawgGameId();
         var repository = new EnrichmentRepository(_database.DataSource);
         TrackRawg(stored);
         await repository.SaveRawgCacheAsync(stored, rawgGameId, JsonSerializer.Serialize(new { id = rawgGameId }), Token);
@@ -584,7 +584,7 @@ public sealed class EnrichmentRepositoryTests : IAsyncLifetime
         var rows = await _database.ScalarAsync<long>(EnrichmentRowCountSql, Token, gameId);
         var storedPublisher = await _database.ScalarAsync<string>(EnrichmentPublisherSql, Token, gameId);
 
-        Assert.Equal(1L, rows);
+        Assert.Equal(ElementCountConstants.Single, rows);
         Assert.Equal(secondPublisher, storedPublisher);
     }
 
@@ -599,7 +599,7 @@ public sealed class EnrichmentRepositoryTests : IAsyncLifetime
 
         var rows = await _database.ScalarAsync<long>(EnrichmentRowCountSql, Token, gameId);
 
-        Assert.Equal(1L, rows);
+        Assert.Equal(ElementCountConstants.Single, rows);
     }
 
     [Fact]
@@ -712,7 +712,7 @@ public sealed class EnrichmentRepositoryTests : IAsyncLifetime
 
         var tier = await _database.ScalarAsync<string>(EnrichmentTierSql, Token, gameId);
 
-        Assert.Equal(1, updated);
+        Assert.Equal(ElementCountConstants.Single, updated);
         Assert.Equal(PublisherTierRuleSet.AaaTier, tier);
     }
 
@@ -739,8 +739,8 @@ public sealed class EnrichmentRepositoryTests : IAsyncLifetime
 
         var updated = await repository.ReclassifyTierAsync(rules, Token);
 
-        Assert.Equal(1, updatedOnTheFirstPass);
-        Assert.Equal(0, updated);
+        Assert.Equal(ElementCountConstants.Single, updatedOnTheFirstPass);
+        Assert.Equal(ElementCountConstants.None, updated);
     }
 
     [Fact]

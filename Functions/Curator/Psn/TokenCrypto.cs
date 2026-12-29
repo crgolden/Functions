@@ -10,6 +10,7 @@ public sealed class TokenCrypto
     private const int NonceSizeBytes = 12;
     private const int TagSizeBytes = 16;
     private const int SchemeSizeBytes = 1;
+    private const int Base64BlockLength = 4;
 
     private const string NotBase64UrlMessage = "TokenCrypto key is not valid base64url.";
 
@@ -63,12 +64,12 @@ public sealed class TokenCrypto
     private static byte[] DecodeBase64Url(string encodedKey)
     {
         var normalized = encodedKey.Replace('-', '+').Replace('_', '/');
-        if (normalized.Length % 4 == 1 || !normalized.All(IsBase64Character))
+        if (normalized.Length % Base64BlockLength == 1 || !normalized.All(IsBase64Character))
         {
             throw new ArgumentException(NotBase64UrlMessage, nameof(encodedKey));
         }
 
-        var padded = normalized.PadRight(normalized.Length + ((4 - (normalized.Length % 4)) % 4), '=');
+        var padded = normalized.PadRight(normalized.Length + ((Base64BlockLength - (normalized.Length % Base64BlockLength)) % Base64BlockLength), '=');
         try
         {
             return Convert.FromBase64String(padded);

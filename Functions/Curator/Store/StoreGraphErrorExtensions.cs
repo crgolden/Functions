@@ -4,6 +4,6 @@ using System.Text.Json.Serialization;
 
 public sealed record StoreGraphErrorExtensions
 {
-    [JsonPropertyName("code")]
+    [JsonPropertyName(StoreJsonNames.Code)]
     public string? Code { get; init; }
 }

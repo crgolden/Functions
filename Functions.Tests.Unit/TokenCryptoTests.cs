@@ -174,7 +174,7 @@ public sealed class TokenCryptoTests
     {
         // Arrange
         var crypto = new TokenCrypto(GenerateKey());
-        var tooShortTokenLength = Random.Shared.Next(1, AesGcmNonceSizeBytes + AesGcmTagSizeBytes);
+        var tooShortTokenLength = Random.Shared.Next(AesGcmNonceSizeBytes + AesGcmTagSizeBytes - 1) + 1;
         var tooShortToken = RandomNumberGenerator.GetBytes(tooShortTokenLength);
 
         // Act
@@ -188,7 +188,7 @@ public sealed class TokenCryptoTests
     public void Constructor_RejectsAKeyThatDoesNotDecodeTo32Bytes()
     {
         // Arrange
-        var shortKeyLength = Random.Shared.Next(1, AesGcmKeySizeBytes);
+        var shortKeyLength = Random.Shared.Next(AesGcmKeySizeBytes - 1) + 1;
         var shortKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(shortKeyLength));
 
         // Act

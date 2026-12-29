@@ -4,9 +4,9 @@ using System.Text.Json.Serialization;
 
 public sealed record StoreGraphError
 {
-    [JsonPropertyName("message")]
+    [JsonPropertyName(StoreJsonNames.Message)]
     public string? Message { get; init; }
 
-    [JsonPropertyName("extensions")]
+    [JsonPropertyName(StoreJsonNames.Extensions)]
     public StoreGraphErrorExtensions? Extensions { get; init; }
 }

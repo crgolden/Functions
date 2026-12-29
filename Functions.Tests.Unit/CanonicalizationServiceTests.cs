@@ -32,8 +32,8 @@ public sealed class CanonicalizationServiceTests
     public void NormalizeName_CollapsesARunOfSpacesToOne()
     {
         // Arrange
-        var firstWord = Generated.LowercaseToken(6);
-        var secondWord = Generated.LowercaseToken(8);
+        var firstWord = Generated.NewLettersOnlyToken();
+        var secondWord = Generated.NewLettersOnlyToken();
 
         // Act
         var normalized = CanonicalizationService.NormalizeName($"{firstWord}   {secondWord}");
@@ -72,7 +72,7 @@ public sealed class CanonicalizationServiceTests
     public void NormalizeName_StripsDiacriticsWithoutDroppingTheBaseLetter()
     {
         // Arrange
-        var rest = Generated.LowercaseToken(8);
+        var rest = Generated.NewLettersOnlyToken();
 
         // Act
         var normalized = CanonicalizationService.NormalizeName($"{AccentedLetter}{rest}");

@@ -7,6 +7,8 @@ public static class PostgresConnectionString
     internal const string SslModeParameter = "sslmode";
     internal const string UriScheme = "postgresql";
     internal const string ShortUriScheme = "postgres";
+    internal const int DefaultPort = 5432;
+    private const int UserAndPassword = 2;
 
     private static readonly Dictionary<string, SslMode> SslModes = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -38,11 +40,11 @@ public static class PostgresConnectionString
             throw new ArgumentException("A PostgreSQL URI must name a database.", nameof(value));
         }
 
-        var userInfo = uri.UserInfo.Split(':', 2);
+        var userInfo = uri.UserInfo.Split(':', UserAndPassword);
         var builder = new NpgsqlConnectionStringBuilder
         {
             Host = uri.Host,
-            Port = uri.IsDefaultPort ? 5432 : uri.Port,
+            Port = uri.IsDefaultPort ? DefaultPort : uri.Port,
             Database = Uri.UnescapeDataString(database),
         };
 
@@ -51,7 +53,7 @@ public static class PostgresConnectionString
             builder.Username = Uri.UnescapeDataString(userInfo[0]);
         }
 
-        if (userInfo.Length == 2 && userInfo[1].Length > 0)
+        if (userInfo.Length == UserAndPassword && userInfo[1].Length > 0)
         {
             builder.Password = Uri.UnescapeDataString(userInfo[1]);
         }

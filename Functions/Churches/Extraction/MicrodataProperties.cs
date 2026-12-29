@@ -16,5 +16,7 @@ public static class MicrodataProperties
 
     public const string Email = "email";
 
-    public static string Selector(string property) => $"[itemprop='{property}']";
+    public const string Attribute = "itemprop";
+
+    public static string Selector(string property) => $"[{Attribute}='{property}']";
 }

@@ -1,7 +1,6 @@
 namespace Functions.Tests.Unit;
 
 using System.Data;
-using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using Functions.Curator.Catalog;
@@ -51,17 +50,17 @@ public sealed class EnrichmentRunProcessorTests
     public async Task RunAsync_WithChangedFranchiseRules_ReclassifiesAndReportsTheUpdatedCount()
     {
         // Arrange
-        var franchiseKeyword = Generated.NewTokenFromFirstHalfOfAlphabet(6);
-        var titleMatchingTheRule = $"{franchiseKeyword} {Generated.NewTokenFromFirstHalfOfAlphabet(7)}";
-        var titleSharingNoCharactersWithIt = Generated.NewTokenFromSecondHalfOfAlphabet(11);
+        var franchiseKeyword = Generated.NewFirstAlphabeticalName();
+        var titleMatchingTheRule = $"{franchiseKeyword} {Generated.NewFirstAlphabeticalName()}";
+        var titleSharingNoCharactersWithIt = Generated.NewLastAlphabeticalName();
         var staleFingerprint = Generated.NewFingerprint();
         var dataSource = new FakeDbDataSource();
         dataSource.Enqueue(FakeDbCommand.WithReader(FranchiseRulesTable(franchiseKeyword)));
         dataSource.Enqueue(FakeDbCommand.WithScalarResult(staleFingerprint));
         dataSource.Enqueue(FakeDbCommand.WithReader(
             GamesTable(titleMatchingTheRule, titleSharingNoCharactersWithIt)));
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         dataSource.Enqueue(FakeDbCommand.WithReader(new DataTable()));
         dataSource.Enqueue(FakeDbCommand.WithScalarResult(EmptyRuleListFingerprint));
         dataSource.Enqueue(FakeDbCommand.WithReader(new DataTable()));
@@ -184,7 +183,7 @@ public sealed class EnrichmentRunProcessorTests
         dataSource.Enqueue(FakeDbCommand.WithReader(CatalogGamesTable(gameId)));
         dataSource.Enqueue(FakeDbCommand.WithReader(NeedsTable(gameId, rawg: false, openCritic: true, psn: false)));
         dataSource.Enqueue(FakeDbCommand.WithReader(new DataTable()));
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
 
         // Act
         var exception = await Record.ExceptionAsync(() => RunAsync(
@@ -236,7 +235,7 @@ public sealed class EnrichmentRunProcessorTests
         dataSource.Enqueue(FakeDbCommand.WithReader(new DataTable()));
         dataSource.Enqueue(FakeDbCommand.WithReader(new DataTable()));
         dataSource.Enqueue(FakeDbCommand.WithReader(new DataTable()));
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
 
         // Act
         var summary = await RunAsync(dataSource);
@@ -264,7 +263,7 @@ public sealed class EnrichmentRunProcessorTests
         dataSource.Enqueue(FakeDbCommand.WithReader(new DataTable()));
         dataSource.Enqueue(RawgCacheRow());
         dataSource.Enqueue(OpenCriticCacheRow(gameTitle, openCriticScore));
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         var repository = new EnrichmentRepository(dataSource);
         var enrichmentService = NewService(repository, dataSource, rawgClient: NewRawgClient());
 
@@ -296,9 +295,9 @@ public sealed class EnrichmentRunProcessorTests
         dataSource.Enqueue(FakeDbCommand.WithReader(new DataTable()));
         dataSource.Enqueue(FakeDbCommand.WithReader(new DataTable()));
         dataSource.Enqueue(FakeDbCommand.WithReader(new DataTable()));
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         dataSource.Enqueue(FakeDbCommand.WithReader(new DataTable()));
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         var repository = new EnrichmentRepository(dataSource);
         var enrichmentService = NewService(repository, dataSource, catalogClient: new StubCatalogClient());
 
@@ -327,7 +326,7 @@ public sealed class EnrichmentRunProcessorTests
         dataSource.Enqueue(FakeDbCommand.WithReader(new DataTable()));
         dataSource.Enqueue(FakeDbCommand.WithReader(new DataTable()));
         dataSource.Enqueue(FakeDbCommand.WithReader(new DataTable()));
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         var repository = new EnrichmentRepository(dataSource);
         var rawgClient = new RawgClient(
             new HttpClient(StubHttpMessageHandler.Returns(new HttpResponseMessage(HttpStatusCode.Unauthorized))),
@@ -475,7 +474,7 @@ public sealed class EnrichmentRunProcessorTests
         FakeDbDataSource dataSource, HttpStatusCode statusCode)
     {
         var handler = StubHttpMessageHandler.Always(
-            () => JsonResponse.WithStatus(statusCode, JsonResponse.EmptyArray));
+            () => JsonResponse.WithStatus(statusCode, JsonSyntaxFixtureConstants.EmptyArray));
         var client = new OpenCriticClient(
             new HttpClient(handler),
             Generated.NewProviderBaseAddress(),
@@ -588,7 +587,7 @@ public sealed class EnrichmentRunProcessorTests
             typeof(int),
             typeof(string));
         table.Rows.Add(
-            Generated.NewNormalizedTitle(), Generated.NewRawgGameId(), JsonResponse.EmptyObject);
+            Generated.NewNormalizedTitle(), Generated.NewRawgGameId(), JsonSyntaxFixtureConstants.EmptyObject);
         return FakeDbCommand.WithReader(table);
     }
 
@@ -612,7 +611,7 @@ public sealed class EnrichmentRunProcessorTests
             CancellationToken cancellationToken = default) =>
             Task.FromResult(new TitleConcept
             {
-                ConceptId = Random.Shared.Next(1, 1_000_000).ToString(CultureInfo.InvariantCulture),
+                ConceptId = Generated.NewConceptId(),
             });
     }
 }

@@ -11,7 +11,61 @@ public sealed class JobRunsRepository
 
     public const double DefaultAbandonedAfterSeconds = 24 * 60 * 60;
 
-    private const string RunIdParameter = CuratorSqlParameters.RunId;
+    private const string BeginDeliverySql = """
+        UPDATE job_runs
+        SET status = 'running', error = NULL, updated_at = now(),
+            lease_expires_at = now() + make_interval(secs => @lease_seconds)
+        WHERE run_id = @run_id AND seq = @expected_seq
+          AND status NOT IN ('succeeded', 'failed', 'cancelled')
+          AND (status <> 'running' OR lease_expires_at IS NULL OR lease_expires_at <= now())
+        RETURNING run_id
+        """;
+
+    private const string RenewLeaseSql = """
+        UPDATE job_runs SET lease_expires_at = now() + make_interval(secs => @lease_seconds)
+        WHERE run_id = @run_id AND status = 'running'
+        RETURNING run_id
+        """;
+
+    private const string ReleaseForRetrySql = """
+        UPDATE job_runs SET lease_expires_at = NULL, updated_at = now()
+        WHERE run_id = @run_id AND status = 'running'
+        RETURNING run_id
+        """;
+
+    private const string MarkSucceededSql = """
+        UPDATE job_runs SET status = 'succeeded', result_summary = @result_summary::jsonb, updated_at = now(),
+            lease_expires_at = NULL
+        WHERE run_id = @run_id AND status = 'running'
+        RETURNING run_id
+        """;
+
+    private const string MarkRateLimitedSql = """
+        UPDATE job_runs SET status = 'rate_limited', result_summary = @result_summary::jsonb, seq = seq + 1,
+            updated_at = now(), lease_expires_at = NULL
+        WHERE run_id = @run_id AND status = 'running'
+        RETURNING seq
+        """;
+
+    private const string MarkFailedSql = """
+        UPDATE job_runs SET status = 'failed', error = @error, error_code = @error_code,
+            updated_at = now(), lease_expires_at = NULL
+        WHERE run_id = @run_id AND status = 'running'
+        RETURNING run_id
+        """;
+
+    private const string ReapExpiredLeasesSql = """
+        UPDATE job_runs
+        SET status = 'failed', error = @error, error_code = @error_code, updated_at = now(),
+            lease_expires_at = NULL
+        WHERE status = 'running' AND (lease_expires_at IS NULL OR lease_expires_at <= now())
+          AND updated_at <= now() - make_interval(secs => @abandoned_after_seconds)
+        RETURNING run_id
+        """;
+
+    private const string GetRunSql = """
+        SELECT run_id, kind, identity_sub, status, error, seq, result_summary FROM job_runs WHERE run_id = @run_id
+        """;
 
     private readonly DbDataSource _dataSource;
 
@@ -25,17 +79,9 @@ public sealed class JobRunsRepository
     {
         await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
         await using var cmd = connection.CreateCommand();
-        cmd.CommandText = """
-            UPDATE job_runs
-            SET status = 'running', error = NULL, updated_at = now(),
-                lease_expires_at = now() + make_interval(secs => @lease_seconds)
-            WHERE run_id = @run_id AND seq = @expected_seq
-              AND status NOT IN ('succeeded', 'failed', 'cancelled')
-              AND (status <> 'running' OR lease_expires_at IS NULL OR lease_expires_at <= now())
-            RETURNING run_id
-            """;
+        cmd.CommandText = BeginDeliverySql;
         cmd.AddParam(CuratorSqlParameters.LeaseSeconds, leaseSeconds);
-        cmd.AddParam(RunIdParameter, runId);
+        cmd.AddParam(CuratorSqlParameters.RunId, runId);
         cmd.AddParam(CuratorSqlParameters.ExpectedSeq, expectedSeq);
         return await cmd.ExecuteScalarAsync(cancellationToken) is not null;
     }
@@ -47,13 +93,9 @@ public sealed class JobRunsRepository
     {
         await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
         await using var cmd = connection.CreateCommand();
-        cmd.CommandText = """
-            UPDATE job_runs SET lease_expires_at = now() + make_interval(secs => @lease_seconds)
-            WHERE run_id = @run_id AND status = 'running'
-            RETURNING run_id
-            """;
+        cmd.CommandText = RenewLeaseSql;
         cmd.AddParam(CuratorSqlParameters.LeaseSeconds, leaseSeconds);
-        cmd.AddParam(RunIdParameter, runId);
+        cmd.AddParam(CuratorSqlParameters.RunId, runId);
         return await cmd.ExecuteScalarAsync(cancellationToken) is not null;
     }
 
@@ -63,12 +105,8 @@ public sealed class JobRunsRepository
     {
         await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
         await using var cmd = connection.CreateCommand();
-        cmd.CommandText = """
-            UPDATE job_runs SET lease_expires_at = NULL, updated_at = now()
-            WHERE run_id = @run_id AND status = 'running'
-            RETURNING run_id
-            """;
-        cmd.AddParam(RunIdParameter, runId);
+        cmd.CommandText = ReleaseForRetrySql;
+        cmd.AddParam(CuratorSqlParameters.RunId, runId);
         return await cmd.ExecuteScalarAsync(cancellationToken) is not null;
     }
 
@@ -79,15 +117,10 @@ public sealed class JobRunsRepository
     {
         await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
         await using var cmd = connection.CreateCommand();
-        cmd.CommandText = """
-            UPDATE job_runs SET status = 'succeeded', result_summary = @result_summary::jsonb, updated_at = now(),
-                lease_expires_at = NULL
-            WHERE run_id = @run_id AND status = 'running'
-            RETURNING run_id
-            """;
+        cmd.CommandText = MarkSucceededSql;
         var json = resultSummary is null ? null : JsonSerializer.Serialize(resultSummary);
         cmd.AddParam(CuratorSqlParameters.ResultSummary, (object?)json ?? DBNull.Value);
-        cmd.AddParam(RunIdParameter, runId);
+        cmd.AddParam(CuratorSqlParameters.RunId, runId);
         return await cmd.ExecuteScalarAsync(cancellationToken) is not null;
     }
 
@@ -98,14 +131,9 @@ public sealed class JobRunsRepository
     {
         await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
         await using var cmd = connection.CreateCommand();
-        cmd.CommandText = """
-            UPDATE job_runs SET status = 'rate_limited', result_summary = @result_summary::jsonb, seq = seq + 1,
-                updated_at = now(), lease_expires_at = NULL
-            WHERE run_id = @run_id AND status = 'running'
-            RETURNING seq
-            """;
+        cmd.CommandText = MarkRateLimitedSql;
         cmd.AddParam(CuratorSqlParameters.ResultSummary, JsonSerializer.Serialize(resultSummary));
-        cmd.AddParam(RunIdParameter, runId);
+        cmd.AddParam(CuratorSqlParameters.RunId, runId);
         var seq = await cmd.ExecuteScalarAsync(cancellationToken);
         return seq is null ? null : Convert.ToInt32(seq, CultureInfo.InvariantCulture);
     }
@@ -117,15 +145,10 @@ public sealed class JobRunsRepository
     {
         await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
         await using var cmd = connection.CreateCommand();
-        cmd.CommandText = """
-            UPDATE job_runs SET status = 'failed', error = @error, error_code = @error_code,
-                updated_at = now(), lease_expires_at = NULL
-            WHERE run_id = @run_id AND status = 'running'
-            RETURNING run_id
-            """;
+        cmd.CommandText = MarkFailedSql;
         cmd.AddParam(CuratorSqlParameters.Error, failure.Message);
         cmd.AddParam(CuratorSqlParameters.ErrorCode, failure.ErrorCode);
-        cmd.AddParam(RunIdParameter, runId);
+        cmd.AddParam(CuratorSqlParameters.RunId, runId);
         return await cmd.ExecuteScalarAsync(cancellationToken) is not null;
     }
 
@@ -137,14 +160,7 @@ public sealed class JobRunsRepository
     {
         await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
         await using var cmd = connection.CreateCommand();
-        cmd.CommandText = """
-            UPDATE job_runs
-            SET status = 'failed', error = @error, error_code = @error_code, updated_at = now(),
-                lease_expires_at = NULL
-            WHERE status = 'running' AND (lease_expires_at IS NULL OR lease_expires_at <= now())
-              AND updated_at <= now() - make_interval(secs => @abandoned_after_seconds)
-            RETURNING run_id
-            """;
+        cmd.CommandText = ReapExpiredLeasesSql;
         cmd.AddParam(CuratorSqlParameters.Error, error);
         cmd.AddParam(CuratorSqlParameters.ErrorCode, errorCode);
         cmd.AddParam(CuratorSqlParameters.AbandonedAfterSeconds, abandonedAfterSeconds);
@@ -163,10 +179,8 @@ public sealed class JobRunsRepository
     {
         await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
         await using var cmd = connection.CreateCommand();
-        cmd.CommandText = """
-            SELECT run_id, kind, identity_sub, status, error, seq, result_summary FROM job_runs WHERE run_id = @run_id
-            """;
-        cmd.AddParam(RunIdParameter, runId);
+        cmd.CommandText = GetRunSql;
+        cmd.AddParam(CuratorSqlParameters.RunId, runId);
         await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
         if (!await reader.ReadAsync(cancellationToken))
         {
@@ -174,14 +188,25 @@ public sealed class JobRunsRepository
         }
 
         return new JobRun(
-            reader.GetGuid(0),
-            reader.GetString(1),
-            reader.IsDBNull(2) ? null : reader.GetGuid(2),
-            reader.GetString(3),
-            reader.IsDBNull(4) ? null : reader.GetString(4),
-            reader.GetInt32(5))
+            reader.GetGuid(JobRunColumns.RunId),
+            reader.GetString(JobRunColumns.Kind),
+            reader.IsDBNull(JobRunColumns.IdentitySub) ? null : reader.GetGuid(JobRunColumns.IdentitySub),
+            reader.GetString(JobRunColumns.Status),
+            reader.IsDBNull(JobRunColumns.Error) ? null : reader.GetString(JobRunColumns.Error),
+            reader.GetInt32(JobRunColumns.Seq))
         {
-            ResultSummary = reader.IsDBNull(6) ? null : reader.GetString(6),
+            ResultSummary = reader.IsDBNull(JobRunColumns.ResultSummary) ? null : reader.GetString(JobRunColumns.ResultSummary),
         };
+    }
+
+    private static class JobRunColumns
+    {
+        public const int RunId = 0;
+        public const int Kind = 1;
+        public const int IdentitySub = 2;
+        public const int Status = 3;
+        public const int Error = 4;
+        public const int Seq = 5;
+        public const int ResultSummary = 6;
     }
 }

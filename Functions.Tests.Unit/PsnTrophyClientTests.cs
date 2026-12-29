@@ -105,7 +105,7 @@ public sealed class PsnTrophyClientTests
     public async Task TrophyTitlesAsync_NeverRequestsMoreThanTheCallersRemainingLimit()
     {
         // Arrange
-        var limitBelowOnePage = Random.Shared.Next(1, PsnTrophyClient.PageSize);
+        var limitBelowOnePage = Random.Shared.Next(PsnTrophyClient.PageSize - 1) + 1;
         var handler = StubHttpMessageHandler.Always(() => Page([Entry(NewNpCommunicationId(), NewGameName(), NewTrophyProgress())], nextOffset: null));
         var session = await ReadySessionAsync(handler);
         var client = new PsnTrophyClient();
@@ -227,7 +227,7 @@ public sealed class PsnTrophyClientTests
     {
         // Arrange
         var handler = StubHttpMessageHandler.Always(
-            () => Page([Entry(NewNpCommunicationId(), NewGameName(), NewTrophyProgress())], nextOffset: 0));
+            () => Page([Entry(NewNpCommunicationId(), NewGameName(), NewTrophyProgress())], nextOffset: ElementCountConstants.None));
         var session = await ReadySessionAsync(handler);
         var client = new PsnTrophyClient();
 
@@ -291,7 +291,7 @@ public sealed class PsnTrophyClientTests
             {
                 AccessToken = Generated.NewAccessToken(),
                 ExpiresIn = AccessTokenLifetimeSeconds,
-                AccessTokenExpiresAt = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds(),
+                AccessTokenExpiresAt = Generated.NewUnexpiredAccessTokenExpiry(),
             },
             TestContext.Current.CancellationToken);
         return store;

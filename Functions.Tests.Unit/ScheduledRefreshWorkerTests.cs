@@ -16,6 +16,9 @@ using static Shared.Testing.Generated;
 [Trait("Category", "Unit")]
 public sealed class ScheduledRefreshWorkerTests
 {
+    private const int NoFailures = 0;
+    private const int OneFailure = 1;
+
     public static TheoryData<string, TimeSpan> CadenceIntervals() => new()
     {
         { RefreshCadences.Daily, ScheduledRefreshWorker.DailyInterval },
@@ -71,7 +74,7 @@ public sealed class ScheduledRefreshWorkerTests
         var connection = new FakeDbConnection();
         var (factory, _, _) = CreateServiceBus();
         var worker = CreateWorker(connection, factory);
-        var message = ServiceBusModelFactory.ServiceBusReceivedMessage(body: BinaryData.FromString(JsonResponse.EmptyObject));
+        var message = ServiceBusModelFactory.ServiceBusReceivedMessage(body: BinaryData.FromString(JsonSyntaxFixtureConstants.EmptyObject));
         var actions = new Mock<ServiceBusMessageActions>(MockBehavior.Strict);
         actions
             .Setup(a => a.DeadLetterMessageAsync(message, null, LeasedJobRunner.MalformedPayload, null, It.IsAny<CancellationToken>()))
@@ -139,7 +142,7 @@ public sealed class ScheduledRefreshWorkerTests
         // Arrange
         var storedNextRunAt = DateTimeOffset.UtcNow;
         var connection = new FakeDbConnection();
-        connection.Enqueue(FakeDbCommand.WithReader(ScheduleTable(storedNextRunAt, 0, null, RefreshCadences.Weekly)));
+        connection.Enqueue(FakeDbCommand.WithReader(ScheduleTable(storedNextRunAt, NoFailures, null, RefreshCadences.Weekly)));
         var (factory, sent, scheduled) = CreateServiceBus();
         var worker = CreateWorker(connection, factory);
         var identitySub = Guid.NewGuid();
@@ -162,10 +165,10 @@ public sealed class ScheduledRefreshWorkerTests
         // Arrange
         var nextRunAt = DateTimeOffset.UtcNow;
         var connection = new FakeDbConnection();
-        connection.Enqueue(FakeDbCommand.WithReader(ScheduleTable(nextRunAt, 0, null, RefreshCadences.Weekly)));
+        connection.Enqueue(FakeDbCommand.WithReader(ScheduleTable(nextRunAt, NoFailures, null, RefreshCadences.Weekly)));
         connection.Enqueue(FakeDbCommand.WithReader(new DataTable()));
-        connection.Enqueue(FakeDbCommand.WithNonQueryResult(1));
-        connection.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        connection.Enqueue(FakeDbCommand.ThatAffectsOneRow());
+        connection.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         var (factory, sent, scheduled) = CreateServiceBus();
         var auditDb = RecordingAuditDb();
         var worker = CreateWorker(connection, factory, auditDb);
@@ -214,7 +217,7 @@ public sealed class ScheduledRefreshWorkerTests
         // Arrange
         var nextRunAt = DateTimeOffset.UtcNow;
         var connection = new FakeDbConnection();
-        connection.Enqueue(FakeDbCommand.WithReader(ScheduleTable(nextRunAt, 0, null, RefreshCadences.Weekly)));
+        connection.Enqueue(FakeDbCommand.WithReader(ScheduleTable(nextRunAt, NoFailures, null, RefreshCadences.Weekly)));
         connection.Enqueue(FakeDbCommand.WithReader(new DataTable()));
         var (factory, sent, scheduled) = CreateServiceBus();
         var auditDb = new FakeDbDataSource();
@@ -241,7 +244,7 @@ public sealed class ScheduledRefreshWorkerTests
         // Arrange
         var nextRunAt = DateTimeOffset.UtcNow;
         var connection = new FakeDbConnection();
-        connection.Enqueue(FakeDbCommand.WithReader(ScheduleTable(nextRunAt, 0, null, RefreshCadences.Weekly)));
+        connection.Enqueue(FakeDbCommand.WithReader(ScheduleTable(nextRunAt, NoFailures, null, RefreshCadences.Weekly)));
         connection.Enqueue(FakeDbCommand.WithReader(new DataTable()));
         connection.Enqueue(FakeDbCommand.ThatThrowsOnExecute());
         var (factory, sent, _) = CreateServiceBus();
@@ -269,9 +272,9 @@ public sealed class ScheduledRefreshWorkerTests
         // Arrange
         var nextRunAt = DateTimeOffset.UtcNow;
         var connection = new FakeDbConnection();
-        connection.Enqueue(FakeDbCommand.WithReader(ScheduleTable(nextRunAt, 0, null, RefreshCadences.Weekly)));
+        connection.Enqueue(FakeDbCommand.WithReader(ScheduleTable(nextRunAt, NoFailures, null, RefreshCadences.Weekly)));
         connection.Enqueue(FakeDbCommand.WithReader(LatestRunTable(NewRunId(), JobRunStatuses.Running, null)));
-        connection.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        connection.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         var (factory, sent, scheduled) = CreateServiceBus();
         var auditDb = new FakeDbDataSource();
         var worker = CreateWorker(connection, factory, auditDb);
@@ -300,10 +303,10 @@ public sealed class ScheduledRefreshWorkerTests
         // Arrange
         var nextRunAt = DateTimeOffset.UtcNow;
         var connection = new FakeDbConnection();
-        connection.Enqueue(FakeDbCommand.WithReader(ScheduleTable(nextRunAt, 1, null, RefreshCadences.Weekly)));
+        connection.Enqueue(FakeDbCommand.WithReader(ScheduleTable(nextRunAt, OneFailure, null, RefreshCadences.Weekly)));
         connection.Enqueue(FakeDbCommand.WithReader(LatestRunTable(NewRunId(), JobRunStatuses.Failed, JobErrorCodes.Unexpected)));
-        connection.Enqueue(FakeDbCommand.WithNonQueryResult(1));
-        connection.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        connection.Enqueue(FakeDbCommand.ThatAffectsOneRow());
+        connection.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         var (factory, sent, scheduled) = CreateServiceBus();
         var worker = CreateWorker(connection, factory);
         var identitySub = Guid.NewGuid();
@@ -326,9 +329,9 @@ public sealed class ScheduledRefreshWorkerTests
         // Arrange
         var nextRunAt = DateTimeOffset.UtcNow;
         var connection = new FakeDbConnection();
-        connection.Enqueue(FakeDbCommand.WithReader(ScheduleTable(nextRunAt, 0, null, RefreshCadences.Weekly)));
+        connection.Enqueue(FakeDbCommand.WithReader(ScheduleTable(nextRunAt, NoFailures, null, RefreshCadences.Weekly)));
         connection.Enqueue(FakeDbCommand.WithReader(LatestRunTable(NewRunId(), JobRunStatuses.Failed, JobErrorCodes.PsnLinkExpired)));
-        connection.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        connection.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         var (factory, sent, scheduled) = CreateServiceBus();
         var worker = CreateWorker(connection, factory);
         var identitySub = Guid.NewGuid();
@@ -360,7 +363,7 @@ public sealed class ScheduledRefreshWorkerTests
         var connection = new FakeDbConnection();
         connection.Enqueue(FakeDbCommand.WithReader(ScheduleTable(nextRunAt, failuresBeforeThisRun, null, RefreshCadences.Weekly)));
         connection.Enqueue(FakeDbCommand.WithReader(LatestRunTable(NewRunId(), JobRunStatuses.Failed, JobErrorCodes.Unexpected)));
-        connection.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        connection.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         var (factory, sent, scheduled) = CreateServiceBus();
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(
@@ -396,8 +399,8 @@ public sealed class ScheduledRefreshWorkerTests
         var connection = new FakeDbConnection();
         connection.Enqueue(FakeDbCommand.WithReader(ScheduleTable(nextRunAt, NewConsecutiveFailureCount(), null, RefreshCadences.Monthly)));
         connection.Enqueue(FakeDbCommand.WithReader(LatestRunTable(NewRunId(), JobRunStatuses.Succeeded, null)));
-        connection.Enqueue(FakeDbCommand.WithNonQueryResult(1));
-        connection.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        connection.Enqueue(FakeDbCommand.ThatAffectsOneRow());
+        connection.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         var (factory, sent, _) = CreateServiceBus();
         var worker = CreateWorker(connection, factory);
         var identitySub = Guid.NewGuid();
@@ -410,7 +413,7 @@ public sealed class ScheduledRefreshWorkerTests
         // Assert
         Assert.Single(sent);
         var advanceUpdate = connection.ExecutedCommands.Single(command => command.CommandText.Contains("UPDATE user_refresh_schedules", StringComparison.Ordinal));
-        Assert.Equal(0, advanceUpdate.Parameters[CuratorSqlParameters.ConsecutiveFailures].Value);
+        Assert.Equal(NoFailures, advanceUpdate.Parameters[CuratorSqlParameters.ConsecutiveFailures].Value);
     }
 
     [Fact]
@@ -422,8 +425,8 @@ public sealed class ScheduledRefreshWorkerTests
         var connection = new FakeDbConnection();
         connection.Enqueue(FakeDbCommand.WithReader(ScheduleTable(nextRunAt, priorFailures, null, RefreshCadences.Monthly)));
         connection.Enqueue(FakeDbCommand.WithReader(LatestRunTable(NewRunId(), JobRunStatuses.Cancelled, null)));
-        connection.Enqueue(FakeDbCommand.WithNonQueryResult(1));
-        connection.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        connection.Enqueue(FakeDbCommand.ThatAffectsOneRow());
+        connection.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         var (factory, sent, _) = CreateServiceBus();
         var worker = CreateWorker(connection, factory);
         var identitySub = Guid.NewGuid();
@@ -437,7 +440,7 @@ public sealed class ScheduledRefreshWorkerTests
         var advanceUpdate = connection.ExecutedCommands.Single(command => command.CommandText.Contains("UPDATE user_refresh_schedules", StringComparison.Ordinal));
 
         Assert.Single(sent);
-        Assert.Equal(0, advanceUpdate.Parameters[CuratorSqlParameters.ConsecutiveFailures].Value);
+        Assert.Equal(NoFailures, advanceUpdate.Parameters[CuratorSqlParameters.ConsecutiveFailures].Value);
     }
 
     [Theory]
@@ -447,10 +450,10 @@ public sealed class ScheduledRefreshWorkerTests
         // Arrange
         var nextRunAt = DateTimeOffset.UtcNow;
         var connection = new FakeDbConnection();
-        connection.Enqueue(FakeDbCommand.WithReader(ScheduleTable(nextRunAt, 0, null, cadence)));
+        connection.Enqueue(FakeDbCommand.WithReader(ScheduleTable(nextRunAt, NoFailures, null, cadence)));
         connection.Enqueue(FakeDbCommand.WithReader(new DataTable()));
-        connection.Enqueue(FakeDbCommand.WithNonQueryResult(1));
-        connection.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        connection.Enqueue(FakeDbCommand.ThatAffectsOneRow());
+        connection.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         var (factory, _, scheduled) = CreateServiceBus();
         var worker = CreateWorker(connection, factory);
         var identitySub = Guid.NewGuid();
@@ -477,7 +480,7 @@ public sealed class ScheduledRefreshWorkerTests
         var nextRunAt = DateTimeOffset.UtcNow;
         var cadenceNoIntervalIsDefinedFor = Guid.NewGuid().ToString();
         var connection = new FakeDbConnection();
-        connection.Enqueue(FakeDbCommand.WithReader(ScheduleTable(nextRunAt, 0, null, cadenceNoIntervalIsDefinedFor)));
+        connection.Enqueue(FakeDbCommand.WithReader(ScheduleTable(nextRunAt, NoFailures, null, cadenceNoIntervalIsDefinedFor)));
         var (factory, sent, scheduled) = CreateServiceBus();
         var worker = CreateWorker(connection, factory);
         var identitySub = Guid.NewGuid();
@@ -511,13 +514,13 @@ public sealed class ScheduledRefreshWorkerTests
         var logId = Guid.NewGuid();
         var auditDb = new FakeDbDataSource();
         auditDb.Enqueue(FakeDbCommand.WithScalarResult(logId));
-        auditDb.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        auditDb.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         return auditDb;
     }
 
     private static IConfiguration ThresholdAboveEveryGeneratedFailureCount()
     {
-        var threshold = Random.Shared.Next(21, 41);
+        var threshold = Generated.NewCountCeiling();
         return new ConfigurationBuilder()
             .AddInMemoryCollection(
             [
@@ -580,7 +583,7 @@ public sealed class ScheduledRefreshWorkerTests
             .Returns((ServiceBusMessage m, DateTimeOffset t, CancellationToken _) =>
             {
                 scheduled.Add((m, t));
-                return Task.FromResult(1L);
+                return Task.FromResult<long>(Generated.NewEventIdentifier());
             });
         sender.Setup(s => s.DisposeAsync()).Returns(ValueTask.CompletedTask);
 

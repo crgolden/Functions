@@ -6,6 +6,8 @@ using System.Runtime.ExceptionServices;
 public sealed class PsnSessionRotation
 {
     private const string SessionRotatedEvent = "curator.psn.session-rotated";
+    private const string AccountIndexTagName = "account.index";
+    private const string AccountCountTagName = "account.count";
 
     private readonly IReadOnlyList<PsnSession> _sessions;
     private readonly Telemetry _telemetry;
@@ -43,8 +45,8 @@ public sealed class PsnSessionRotation
                 _telemetry.PsnSessionRotated();
                 Telemetry.Tracing.RecordHandledException(SessionRotatedEvent, error, new ActivityTagsCollection
                 {
-                    { "account.index", rejectedIndex },
-                    { "account.count", _sessions.Count },
+                    { AccountIndexTagName, rejectedIndex },
+                    { AccountCountTagName, _sessions.Count },
                 });
                 _index = (_index + 1) % _sessions.Count;
             }

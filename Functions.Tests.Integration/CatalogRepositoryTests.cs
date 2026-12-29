@@ -8,8 +8,6 @@ using Functions.Curator.Psn;
 [Collection(nameof(CuratorDatabaseCollection))]
 public sealed class CatalogRepositoryTests : IAsyncLifetime
 {
-    private const string FranchisePassName = CurationPassNames.FranchiseReclassification;
-
     private const string InsertLibraryEntrySql = """
         INSERT INTO library_entries (identity_sub, game_id, winning_entitlement_id, title_id)
         VALUES ($1, $2, $3, $4)
@@ -109,7 +107,7 @@ public sealed class CatalogRepositoryTests : IAsyncLifetime
         var rows = await CountGamesWithTitleAsync(title);
 
         Assert.Equal(first, second);
-        Assert.Equal(1L, rows);
+        Assert.Equal(ElementCountConstants.Single, rows);
     }
 
     [Fact]
@@ -155,7 +153,7 @@ public sealed class CatalogRepositoryTests : IAsyncLifetime
         Assert.NotEqual(first, second);
         Assert.Equal(originalTitle, firstCanonical);
         Assert.Equal(otherProductTitle, secondCanonical);
-        Assert.Equal(1L, firstLinks);
+        Assert.Equal(ElementCountConstants.Single, firstLinks);
     }
 
     [Fact]
@@ -266,14 +264,14 @@ public sealed class CatalogRepositoryTests : IAsyncLifetime
     public async Task SetFranchiseRulesFingerprintAsync_RoundTripsAndOverwritesOnASecondWrite()
     {
         var repository = new CatalogRepository(_database.DataSource);
-        _createdPassNames.Add(FranchisePassName);
+        _createdPassNames.Add(CurationPassNames.FranchiseReclassification);
         var overwrittenFingerprint = Generated.NewFingerprint();
         await repository.SetFranchiseRulesFingerprintAsync(Generated.NewFingerprint(), Token);
 
         await repository.SetFranchiseRulesFingerprintAsync(overwrittenFingerprint, Token);
 
         var read = await repository.GetFranchiseRulesFingerprintAsync(Token);
-        var stored = await _database.ScalarAsync<string>(FingerprintSql, Token, FranchisePassName);
+        var stored = await _database.ScalarAsync<string>(FingerprintSql, Token, CurationPassNames.FranchiseReclassification);
 
         Assert.Equal(overwrittenFingerprint, read);
         Assert.Equal(overwrittenFingerprint, stored);
@@ -299,14 +297,14 @@ public sealed class CatalogRepositoryTests : IAsyncLifetime
         var gameId = await UpsertTrackedAsync(repository, NewGame(Generated.NewCanonicalTitleContaining(franchiseKeyword)));
         var rules = new List<FranchiseRule>
         {
-            new(franchiseRuleId, franchiseKeyword, franchiseName, 0),
+            new(franchiseRuleId, franchiseKeyword, franchiseName, Generated.NewRulePriority()),
         };
 
         var updated = await repository.ReclassifyFranchiseAsync(rules, Token);
 
         var franchise = await _database.ScalarAsync<string>(FranchiseSql, Token, gameId);
 
-        Assert.Equal(1, updated);
+        Assert.Equal(ElementCountConstants.Single, updated);
         Assert.Equal(franchiseName, franchise);
     }
 
@@ -316,8 +314,8 @@ public sealed class CatalogRepositoryTests : IAsyncLifetime
         var repository = new CatalogRepository(_database.DataSource);
         var franchiseKeyword = Generated.NewFranchiseKeyword();
         var winningFranchiseName = Generated.NewFranchiseName();
-        var winnerPriority = Random.Shared.Next(0, 5);
-        var priorityGap = Random.Shared.Next(1, 10);
+        var winnerPriority = Generated.NewRulePriority();
+        var priorityGap = Generated.NewPositiveRankGap();
         var loserPriority = winnerPriority + priorityGap;
         var losingRuleId = Guid.NewGuid();
         var losingFranchiseName = Generated.NewFranchiseName();
@@ -345,20 +343,20 @@ public sealed class CatalogRepositoryTests : IAsyncLifetime
         await UpsertTrackedAsync(repository, NewGame(Generated.NewCanonicalTitleContaining(franchiseKeyword)));
         var rules = new List<FranchiseRule>
         {
-            new(franchiseRuleId, franchiseKeyword, Generated.NewFranchiseName(), 0),
+            new(franchiseRuleId, franchiseKeyword, Generated.NewFranchiseName(), Generated.NewRulePriority()),
         };
         await repository.ReclassifyFranchiseAsync(rules, Token);
 
         var updated = await repository.ReclassifyFranchiseAsync(rules, Token);
 
-        Assert.Equal(0, updated);
+        Assert.Equal(ElementCountConstants.None, updated);
     }
 
     [Fact]
     public async Task GetEditionRanksAsync_ReadsEachKeywordWithItsRank()
     {
         var keyword = $"integration-{Guid.NewGuid():N}";
-        var rank = Random.Shared.Next(1, 100);
+        var rank = Generated.NewEditionRank();
         await _database.ExecuteAsync(InsertEditionRankSql, Token, keyword, rank);
         _createdEditionKeywords.Add(keyword);
         var repository = new CatalogRepository(_database.DataSource);

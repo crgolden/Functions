@@ -15,7 +15,7 @@ public sealed class QueueDepthMonitorJobTests
     public async Task Run_WhenAdminClientThrowsRequestFailedException_HandlesGracefullyForEveryQueue()
     {
         // Arrange
-        var failureStatus = Random.Shared.Next(400, 600);
+        var failureStatus = (int)Generated.NewServerErrorStatusCode();
         var failureMessage = Generated.NewErrorMessage();
         var adminClient = new Mock<ServiceBusAdministrationClient>(MockBehavior.Strict);
         adminClient

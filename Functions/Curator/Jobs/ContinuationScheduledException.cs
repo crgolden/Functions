@@ -1,7 +1,13 @@
 namespace Functions.Curator.Jobs;
 
+using System.Globalization;
+
 public sealed class ContinuationScheduledException : Exception
 {
+    private const string RateLimitedFormat = "Rate limited by {0}; retry scheduled in {1:F0}s.";
+    private const string TimeBudgetFormat = "Time budget exhausted with {0} game(s) left; continuation scheduled immediately.";
+    private const double NoRetryDelaySeconds = 0;
+
     private ContinuationScheduledException(
         string message,
         string stoppedReason,
@@ -22,15 +28,15 @@ public sealed class ContinuationScheduledException : Exception
 
     public static ContinuationScheduledException RateLimited(string provider, double retryAfterSeconds) =>
         new(
-            $"Rate limited by {provider}; retry scheduled in {retryAfterSeconds:F0}s.",
+            string.Format(CultureInfo.InvariantCulture, RateLimitedFormat, provider, retryAfterSeconds),
             JobStoppedReasons.RateLimited,
             provider,
             retryAfterSeconds);
 
     public static ContinuationScheduledException TimeBudgetExhausted(int remainingCount) =>
         new(
-            $"Time budget exhausted with {remainingCount} game(s) left; continuation scheduled immediately.",
+            string.Format(CultureInfo.InvariantCulture, TimeBudgetFormat, remainingCount),
             JobStoppedReasons.TimeBudget,
             provider: null,
-            retryAfterSeconds: 0);
+            NoRetryDelaySeconds);
 }

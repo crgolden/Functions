@@ -4,9 +4,12 @@ using Functions.Curator.Jobs;
 
 public static class LibraryRefreshRunDetails
 {
-    public static string Paused(Guid runId) => $"{runId} paused";
+    private const string PausedSuffix = "paused";
+    private const string StoodDownSuffix = "stood down";
 
-    public static string StoodDown(Guid runId) => $"{runId} stood down";
+    public static string Paused(Guid runId) => $"{runId} {PausedSuffix}";
+
+    public static string StoodDown(Guid runId) => $"{runId} {StoodDownSuffix}";
 
     public static Func<Exception, string?> PlannedStop(Guid runId) =>
         exception => exception switch

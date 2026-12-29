@@ -4,6 +4,6 @@ using System.Text.Json.Serialization;
 
 public sealed record StoreConcept
 {
-    [JsonPropertyName("id")]
+    [JsonPropertyName(StoreJsonNames.Id)]
     public string? Id { get; init; }
 }

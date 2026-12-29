@@ -5,29 +5,29 @@ using System.Text.Json.Serialization;
 
 public sealed record RawgGameDetail
 {
-    [JsonPropertyName("genres")]
+    [JsonPropertyName(RawgJsonNames.Genres)]
     [AllowNull]
     public IReadOnlyList<RawgNamed> Genres { get => field; init => field = value ?? []; } = [];
 
-    [JsonPropertyName("developers")]
+    [JsonPropertyName(RawgJsonNames.Developers)]
     [AllowNull]
     public IReadOnlyList<RawgNamed> Developers { get => field; init => field = value ?? []; } = [];
 
-    [JsonPropertyName("publishers")]
+    [JsonPropertyName(RawgJsonNames.Publishers)]
     [AllowNull]
     public IReadOnlyList<RawgNamed> Publishers { get => field; init => field = value ?? []; } = [];
 
-    [JsonPropertyName("tags")]
+    [JsonPropertyName(RawgJsonNames.Tags)]
     [AllowNull]
     public IReadOnlyList<RawgNamed> Tags { get => field; init => field = value ?? []; } = [];
 
-    [JsonPropertyName("metacritic")]
+    [JsonPropertyName(RawgJsonNames.Metacritic)]
     public double? Metacritic { get; init; }
 
-    [JsonPropertyName("released")]
+    [JsonPropertyName(RawgJsonNames.Released)]
     public string? Released { get; init; }
 
-    [JsonPropertyName("esrb_rating")]
+    [JsonPropertyName(RawgJsonNames.EsrbRating)]
     public RawgNamed? EsrbRating { get; init; }
 
     public IReadOnlyList<string> NamesOf(Func<RawgGameDetail, IReadOnlyList<RawgNamed>> selector) =>

@@ -28,7 +28,7 @@ public sealed class LibraryBuildOrchestratorTests
         var ownedTitle = Generated.NewGameTitle();
         var ownedTitleId = Generated.NewTitleId(TitlePlatform.Ps4TitleIdPrefix);
         var harness = await HarnessAsync(Entitlements(OwnedGame(ownedTitle, ownedTitleId)));
-        SeedIngestion(harness.IngestionDb, snapshotCount: 1);
+        SeedIngestion(harness.IngestionDb, snapshotCount: ElementCountConstants.Single);
         SeedEmptyCatalogRules(harness.CatalogDb);
 
         // Act
@@ -51,14 +51,14 @@ public sealed class LibraryBuildOrchestratorTests
         var entitlementId = Generated.NewPs3EntitlementId();
         var bytes = Generated.NewDownloadSizeBytes();
         var harness = await HarnessAsync(DownloadSizes(entitlementId, bytes));
-        harness.LibraryDb.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        harness.LibraryDb.Enqueue(FakeDbCommand.ThatAffectsOneRow());
 
         // Act
         var written = await harness.Orchestrator.RecordDownloadSizesAsync(
             Generated.NewIdentitySub(), harness.Session, TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(1, written);
+        Assert.Equal(ElementCountConstants.Single, written);
         var command = Assert.Single(harness.LibraryDb.ExecutedCommands);
         Assert.Contains("INSERT INTO game_download_sizes", command.ExecutedSql, StringComparison.Ordinal);
         var batch = Assert.IsType<string>(command.Parameters[CuratorSqlParameters.Batch].Value);
@@ -80,7 +80,7 @@ public sealed class LibraryBuildOrchestratorTests
             Generated.NewIdentitySub(), unreachableSession, TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(0, written);
+        Assert.Equal(ElementCountConstants.None, written);
         Assert.Empty(harness.LibraryDb.ExecutedCommands);
     }
 
@@ -149,7 +149,7 @@ public sealed class LibraryBuildOrchestratorTests
             harness.Enrichment, candidates, gameIds, [], cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(1, result.EnrichedCount);
+        Assert.Equal(ElementCountConstants.Single, result.EnrichedCount);
         var save = Assert.Single(harness.EnrichmentDb.ExecutedCommands, command =>
             command.ExecutedSql.Contains("INSERT INTO game_enrichment", StringComparison.Ordinal));
         Assert.Equal(unenrichedGameId, save.Parameters[CuratorSqlParameters.GameId].Value);
@@ -201,8 +201,8 @@ public sealed class LibraryBuildOrchestratorTests
             cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(0, result.AttemptedCount);
-        Assert.Equal(0, harness.LibraryDb.ConnectionsCreated);
+        Assert.Equal(ElementCountConstants.None, result.AttemptedCount);
+        Assert.Equal(ElementCountConstants.None, harness.LibraryDb.ConnectionsCreated);
     }
 
     private static async Task<(
@@ -257,7 +257,7 @@ public sealed class LibraryBuildOrchestratorTests
             {
                 AccessToken = Generated.NewAccessToken(),
                 ExpiresIn = AccessTokenLifetimeSeconds,
-                AccessTokenExpiresAt = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds(),
+                AccessTokenExpiresAt = Generated.NewUnexpiredAccessTokenExpiry(),
             },
             TestContext.Current.CancellationToken);
         return store;
@@ -279,7 +279,7 @@ public sealed class LibraryBuildOrchestratorTests
         JsonSerializer.Serialize(
             new PsnCommerceEntitlementsResponse
             {
-                TotalResults = 1,
+                TotalResults = ElementCountConstants.Single,
                 Entitlements =
                 [
                     new PsnCommerceEntitlement
@@ -322,7 +322,7 @@ public sealed class LibraryBuildOrchestratorTests
         dataSource.Enqueue(FakeDbCommand.WithScalarResult(Generated.NewEntitlementPullId()));
         for (var i = 0; i < snapshotCount; i++)
         {
-            dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+            dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         }
     }
 

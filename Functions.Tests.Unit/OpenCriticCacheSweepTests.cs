@@ -26,7 +26,7 @@ public sealed class OpenCriticCacheSweepTests
 
         // Assert
         Assert.Empty(handler.Requests);
-        Assert.Equal(0, dataSource.ConnectionsCreated);
+        Assert.Equal(ElementCountConstants.None, dataSource.ConnectionsCreated);
     }
 
     [Fact]
@@ -43,7 +43,7 @@ public sealed class OpenCriticCacheSweepTests
 
         // Assert
         Assert.Empty(handler.Requests);
-        Assert.Equal(0, dataSource.ConnectionsCreated);
+        Assert.Equal(ElementCountConstants.None, dataSource.ConnectionsCreated);
     }
 
     [Fact]
@@ -53,8 +53,8 @@ public sealed class OpenCriticCacheSweepTests
         var dataSource = new FakeDbDataSource();
         var handler = StubHttpMessageHandler.Sequence(
             new HttpResponseMessage(HttpStatusCode.Unauthorized),
-            Json(HttpStatusCode.OK, JsonResponse.EmptyArray),
-            Json(HttpStatusCode.OK, JsonResponse.EmptyArray));
+            Json(HttpStatusCode.OK, JsonSyntaxFixtureConstants.EmptyArray),
+            Json(HttpStatusCode.OK, JsonSyntaxFixtureConstants.EmptyArray));
         var rejectedKey = NewRapidApiKey();
         var survivingKey = NewRapidApiKey();
         var sweep = NewSweep(dataSource, handler, rejectedKey, survivingKey);
@@ -63,8 +63,8 @@ public sealed class OpenCriticCacheSweepTests
         await sweep.Run(new TimerInfo(), TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(rejectedKey, SentRapidApiKey(handler, 0));
-        Assert.Equal(survivingKey, SentRapidApiKey(handler, 1));
+        Assert.Equal(rejectedKey, SentRapidApiKey(handler.Requests[0]));
+        Assert.Equal(survivingKey, SentRapidApiKey(handler.Requests[1]));
     }
 
     [Fact]
@@ -74,8 +74,8 @@ public sealed class OpenCriticCacheSweepTests
         var dataSource = new FakeDbDataSource();
         var handler = StubHttpMessageHandler.Sequence(
             new HttpResponseMessage(HttpStatusCode.Unauthorized),
-            Json(HttpStatusCode.OK, JsonResponse.EmptyArray),
-            Json(HttpStatusCode.OK, JsonResponse.EmptyArray));
+            Json(HttpStatusCode.OK, JsonSyntaxFixtureConstants.EmptyArray),
+            Json(HttpStatusCode.OK, JsonSyntaxFixtureConstants.EmptyArray));
         var rejectedKey = NewRapidApiKey();
         var survivingKey = NewRapidApiKey();
         var sweep = NewSweep(dataSource, handler, rejectedKey, survivingKey);
@@ -109,8 +109,8 @@ public sealed class OpenCriticCacheSweepTests
             TelemetryHarness.Shared.Telemetry);
     }
 
-    private static string SentRapidApiKey(StubHttpMessageHandler handler, int requestIndex) =>
-        handler.Requests[requestIndex].Headers.GetValues(OpenCriticClient.RapidApiKeyHeader).Single();
+    private static string SentRapidApiKey(HttpRequestMessage request) =>
+        request.Headers.GetValues(OpenCriticClient.RapidApiKeyHeader).Single();
 
     private static HttpResponseMessage Json(HttpStatusCode status, string body) =>
         JsonResponse.WithStatus(status, body);

@@ -1,6 +1,7 @@
 namespace Functions.Curator.Store;
 
 using System.Diagnostics;
+using System.Globalization;
 using Functions.Curator.Enrichment;
 using Functions.Curator.Jobs;
 using Microsoft.Azure.Functions.Worker;
@@ -18,11 +19,14 @@ public sealed class StoreProductEnrichmentWorker
 
     internal const string EnrichedResult = "enriched";
     internal const string UnavailableResult = "unavailable";
+    internal const string Schedule = "0 30 4 * * *";
 
     private const string PassContendedEvent = "curator.store.pass-contended";
     private const string TimeBudgetEvent = "curator.store.time-budget";
     private const string QueryRotatedEvent = "curator.store.query-rotated";
     private const string StoreUnreachableEvent = "curator.store.unreachable";
+    private const string PassContendedDetail = "Another storefront pass holds the lock.";
+    private const string TimeBudgetFormat = "{0} products left for the next pass.";
 
     private readonly EnrichmentRepository _repository;
     private readonly IStoreGatewayClient _store;
@@ -37,7 +41,7 @@ public sealed class StoreProductEnrichmentWorker
 
     [Function(nameof(StoreProductEnrichmentWorker))]
     public Task Run(
-        [TimerTrigger("0 30 4 * * *")] TimerInfo timer,
+        [TimerTrigger(Schedule)] TimerInfo timer,
         CancellationToken cancellationToken) =>
         ProcessAsync(DefaultBatchLimit, DefaultPace, new JobTimeBudget(), cancellationToken);
 
@@ -50,7 +54,7 @@ public sealed class StoreProductEnrichmentWorker
         await using var pass = await _repository.TryLockStoreProductPassAsync(cancellationToken).ConfigureAwait(false);
         if (!pass.Acquired)
         {
-            Telemetry.Tracing.RecordHandledFailure(PassContendedEvent, "Another storefront pass holds the lock.");
+            Telemetry.Tracing.RecordHandledFailure(PassContendedEvent, PassContendedDetail);
             return new StoreProductPassOutcome(0, 0, 0, StoppedByContention);
         }
 
@@ -65,7 +69,9 @@ public sealed class StoreProductEnrichmentWorker
         {
             if (timeBudget.Expired)
             {
-                Telemetry.Tracing.RecordHandledFailure(TimeBudgetEvent, $"{candidates.Count - index} products left for the next pass.");
+                Telemetry.Tracing.RecordHandledFailure(
+                    TimeBudgetEvent,
+                    string.Format(CultureInfo.InvariantCulture, TimeBudgetFormat, candidates.Count - index));
                 return new StoreProductPassOutcome(enriched, unavailable, candidates.Count - index, StoppedByTimeBudget);
             }
 

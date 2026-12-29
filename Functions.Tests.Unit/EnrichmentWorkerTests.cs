@@ -44,7 +44,7 @@ public sealed class EnrichmentWorkerTests
         // Arrange
         var openAI = new Mock<ResponsesClient>(MockBehavior.Strict);
         var (worker, geocodingSender, _) = BuildWorker(openAI);
-        var message = ServiceBusModelFactory.ServiceBusReceivedMessage(body: BinaryData.FromString(JsonResponse.NullLiteral));
+        var message = ServiceBusModelFactory.ServiceBusReceivedMessage(body: BinaryData.FromString(JsonSyntaxFixtureConstants.NullLiteral));
         var actions = new Mock<ServiceBusMessageActions>(MockBehavior.Strict);
         actions
             .Setup(a => a.DeadLetterMessageAsync(message, null, DeadLetterReasons.MalformedPayload, null, It.IsAny<CancellationToken>()))
@@ -189,7 +189,7 @@ public sealed class EnrichmentWorkerTests
 
         // Assert
         var measurement = Assert.Single(recorder.Measurements);
-        Assert.Equal(1, measurement.Value);
+        Assert.Equal(ElementCountConstants.Single, measurement.Value);
         Assert.Equal(
             transportFault.GetType().Name,
             Assert.Contains(Telemetry.Metrics.ExceptionTypeTagName, measurement.Tags));
@@ -349,7 +349,7 @@ public sealed class EnrichmentWorkerTests
         geocodingSender.Verify(s => s.SendMessageAsync(It.IsAny<ServiceBusMessage>(), It.IsAny<CancellationToken>()), Times.Never);
         var (deferredMessage, enqueueAt) = Assert.Single(deferred);
         Assert.Equal(body.ToString(), deferredMessage.Body.ToString());
-        Assert.Equal(1, deferredMessage.ApplicationProperties[EnrichmentWorker.GateDeferralsProperty]);
+        Assert.Equal(ElementCountConstants.Single, deferredMessage.ApplicationProperties[EnrichmentWorker.GateDeferralsProperty]);
         Assert.InRange(enqueueAt, Now.AddSeconds(secondsUntilGateRoom), Now.AddSeconds(secondsUntilGateRoom + RedisOpenAIRateLimiter.WindowSeconds));
         actions.Verify(a => a.CompleteMessageAsync(message, It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -403,7 +403,7 @@ public sealed class EnrichmentWorkerTests
         // Assert
         geocodingSender.Verify(s => s.SendMessageAsync(It.IsAny<ServiceBusMessage>(), It.IsAny<CancellationToken>()), Times.Never);
         var (deferredMessage, enqueueAt) = Assert.Single(deferred);
-        Assert.Equal(1, deferredMessage.ApplicationProperties[EnrichmentWorker.ThrottledAttemptsProperty]);
+        Assert.Equal(ElementCountConstants.Single, deferredMessage.ApplicationProperties[EnrichmentWorker.ThrottledAttemptsProperty]);
         Assert.InRange(enqueueAt, Now.AddSeconds(retryAfterSeconds), Now.AddSeconds(retryAfterSeconds + RedisOpenAIRateLimiter.WindowSeconds));
         actions.Verify(a => a.CompleteMessageAsync(message, It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -479,7 +479,7 @@ public sealed class EnrichmentWorkerTests
     public void RetryAfterSeconds_PrefersAzureOpenAIsMillisecondHeader_OverRetryAfter()
     {
         // Arrange
-        var retryAfterMilliseconds = Random.Shared.Next(1, 600_000);
+        var retryAfterMilliseconds = Generated.NewLatencyMilliseconds();
         var exception = ThrottledException(new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             [EnrichmentWorker.RetryAfterMillisecondsHeader] = retryAfterMilliseconds.ToString(CultureInfo.InvariantCulture),
@@ -508,13 +508,13 @@ public sealed class EnrichmentWorkerTests
     {
         // Arrange
         var earliestSeconds = (double)Generated.NewRetryAfterSeconds();
-        var previousDeferrals = Random.Shared.Next(0, EnrichmentWorker.MaxBackoffDoublings);
+        var previousDeferrals = Random.Shared.Next(EnrichmentWorker.MaxBackoffDoublings);
 
         // Act
         var delay = EnrichmentWorker.DeferralDelaySeconds(earliestSeconds, previousDeferrals);
 
         // Assert
-        Assert.InRange(delay, earliestSeconds, earliestSeconds + (RedisOpenAIRateLimiter.WindowSeconds * (1 << previousDeferrals)));
+        Assert.InRange(delay, earliestSeconds, earliestSeconds + Math.ScaleB(RedisOpenAIRateLimiter.WindowSeconds, previousDeferrals));
     }
 
     [Fact]
@@ -528,7 +528,7 @@ public sealed class EnrichmentWorkerTests
         var delay = EnrichmentWorker.DeferralDelaySeconds(earliestSeconds, previousDeferrals);
 
         // Assert
-        Assert.InRange(delay, earliestSeconds, earliestSeconds + (RedisOpenAIRateLimiter.WindowSeconds * (1 << EnrichmentWorker.MaxBackoffDoublings)));
+        Assert.InRange(delay, earliestSeconds, earliestSeconds + Math.ScaleB(RedisOpenAIRateLimiter.WindowSeconds, EnrichmentWorker.MaxBackoffDoublings));
     }
 
     [Fact]
@@ -643,7 +643,7 @@ public sealed class EnrichmentWorkerTests
     {
         // Arrange
         var denomination = Generated.NewDenominationName();
-        var worshipStyle = Random.Shared.Next(1, 6);
+        var worshipStyle = Generated.NewWorshipStyleCodeOtherThanUnknown();
         var enriched = new EnrichedData(
             Generated.NewChurchName(),
             Generated.NewStreet(),
@@ -889,7 +889,7 @@ public sealed class EnrichmentWorkerTests
         // Arrange
         var partial = NewPartial();
         var enrichedCity = Generated.NewCity();
-        var numericCanonicalName = Random.Shared.Next(1, 1000);
+        var numericCanonicalName = Generated.NewCount();
         var json = EnrichmentJson(new Dictionary<string, object?>(StringComparer.Ordinal)
         {
             [EnrichmentResponseFields.CanonicalName] = numericCanonicalName,

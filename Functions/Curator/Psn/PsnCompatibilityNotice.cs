@@ -5,9 +5,9 @@ using System.Text.Json.Serialization;
 
 public sealed record PsnCompatibilityNotice
 {
-    [JsonPropertyName("type")]
+    [JsonPropertyName(PsnJsonNames.Type)]
     public string? Type { get; init; }
 
-    [JsonPropertyName("value")]
+    [JsonPropertyName(PsnJsonNames.Value)]
     public JsonElement Value { get; init; }
 }

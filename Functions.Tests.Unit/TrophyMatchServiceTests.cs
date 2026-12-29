@@ -49,8 +49,8 @@ public sealed class TrophyMatchServiceTests
             TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(0, result.AttemptedCount);
-        Assert.Equal(0, dataSource.ConnectionsCreated);
+        Assert.Equal(ElementCountConstants.None, result.AttemptedCount);
+        Assert.Equal(ElementCountConstants.None, dataSource.ConnectionsCreated);
     }
 
     [Fact]
@@ -90,7 +90,7 @@ public sealed class TrophyMatchServiceTests
             TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(0, result.AttemptedCount);
+        Assert.Equal(ElementCountConstants.None, result.AttemptedCount);
     }
 
     [Fact]
@@ -113,8 +113,8 @@ public sealed class TrophyMatchServiceTests
             TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(1, result.ExactMatchedCount);
-        Assert.Equal(0, result.FuzzyMatchedCount);
+        Assert.Equal(ElementCountConstants.Single, result.ExactMatchedCount);
+        Assert.Equal(ElementCountConstants.None, result.FuzzyMatchedCount);
     }
 
     [Fact]
@@ -144,7 +144,7 @@ public sealed class TrophyMatchServiceTests
             TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(1, result.ExactMatchedCount);
+        Assert.Equal(ElementCountConstants.Single, result.ExactMatchedCount);
     }
 
     [Fact]
@@ -257,8 +257,8 @@ public sealed class TrophyMatchServiceTests
             TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(1, result.FuzzyMatchedCount);
-        Assert.Equal(0, result.ExactMatchedCount);
+        Assert.Equal(ElementCountConstants.Single, result.FuzzyMatchedCount);
+        Assert.Equal(ElementCountConstants.None, result.ExactMatchedCount);
     }
 
     [Fact]
@@ -268,8 +268,8 @@ public sealed class TrophyMatchServiceTests
         var gameId = NewGameId();
         var dataSource = new FakeDbDataSource();
         dataSource.Enqueue(FakeDbCommand.WithReader(UnmatchedTable(gameId)));
-        var gameTitle = Generated.NewTokenFromFirstHalfOfAlphabet(24);
-        var trophyTitleSharingNoCharactersWithIt = Generated.NewTokenFromSecondHalfOfAlphabet(24);
+        var gameTitle = Generated.NewLongTitle();
+        var trophyTitleSharingNoCharactersWithIt = Generated.NewLastAlphabeticalName();
         var handler = StubHttpMessageHandler.Always(
             () => Json(TrophyTitlesBody(trophyTitleSharingNoCharactersWithIt, NewTrophyProgress())));
         var session = await ReadySessionAsync(handler);
@@ -284,7 +284,7 @@ public sealed class TrophyMatchServiceTests
             TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(0, result.FuzzyMatchedCount);
+        Assert.Equal(ElementCountConstants.None, result.FuzzyMatchedCount);
         Assert.Equal(DBNull.Value, dataSource.ExecutedCommands[1].Parameters[CuratorSqlParameters.NpCommunicationId].Value);
     }
 
@@ -321,7 +321,7 @@ public sealed class TrophyMatchServiceTests
     public async Task MatchTrophiesAsync_RefreshesStoredProgressForTheWholeMatchedLibrary()
     {
         // Arrange
-        var rowsTheRefreshUpdates = Random.Shared.Next(1, 100);
+        var rowsTheRefreshUpdates = NewCount();
         var sharedTitle = Generated.NewLongTitle();
         var dataSource = new FakeDbDataSource();
         dataSource.Enqueue(FakeDbCommand.WithReader(UnmatchedTable()));
@@ -350,11 +350,11 @@ public sealed class TrophyMatchServiceTests
 
     private static string TrophyTitlesBody(string name, int progress) =>
         JsonSerializer.Serialize(
-            new PsnTrophyTitlesResponse { TrophyTitles = [Trophy(name, progress)], NextOffset = 0 },
+            new PsnTrophyTitlesResponse { TrophyTitles = [Trophy(name, progress)], NextOffset = ElementCountConstants.None },
             PsnWireFormat);
 
     private static string NoTrophyTitlesBody() =>
-        JsonSerializer.Serialize(new PsnTrophyTitlesResponse { NextOffset = 0 }, PsnWireFormat);
+        JsonSerializer.Serialize(new PsnTrophyTitlesResponse { NextOffset = ElementCountConstants.None }, PsnWireFormat);
 
     private static CanonicalGame Game(string title, string? winningTitleId = null) =>
         new(
@@ -397,7 +397,7 @@ public sealed class TrophyMatchServiceTests
             {
                 AccessToken = Generated.NewAccessToken(),
                 ExpiresIn = AccessTokenLifetimeSeconds,
-                AccessTokenExpiresAt = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds(),
+                AccessTokenExpiresAt = Generated.NewUnexpiredAccessTokenExpiry(),
             },
             TestContext.Current.CancellationToken);
         return store;

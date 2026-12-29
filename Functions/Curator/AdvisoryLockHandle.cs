@@ -11,6 +11,10 @@ public sealed class AdvisoryLockHandle : IAsyncDisposable
 
     internal const string TransactionScopedFunctionName = "pg_advisory_xact_lock";
 
+    private const string TryAcquireSql = $"SELECT {TryAcquireFunctionName}(@lock_class, hashtext(@lock_key))";
+    private const string HoldUntilCommitSql = $"SELECT {TransactionScopedFunctionName}(@lock_class, hashtext(@lock_key))";
+    private const string ReleaseSql = $"SELECT {ReleaseFunctionName}(@lock_class, hashtext(@lock_key))";
+
     private readonly DbConnection? _connection;
     private readonly int _lockClass;
     private readonly string? _lockKey;
@@ -39,7 +43,7 @@ public sealed class AdvisoryLockHandle : IAsyncDisposable
         try
         {
             await using var cmd = connection.CreateCommand();
-            cmd.CommandText = $"SELECT {TryAcquireFunctionName}(@lock_class, hashtext(@lock_key))";
+            cmd.CommandText = TryAcquireSql;
             cmd.AddParam(CuratorSqlParameters.LockClass, lockClass);
             cmd.AddParam(CuratorSqlParameters.LockKey, lockKey);
             acquired = await cmd.ExecuteScalarAsync(cancellationToken) is true;
@@ -68,7 +72,7 @@ public sealed class AdvisoryLockHandle : IAsyncDisposable
     {
         await using var cmd = connection.CreateCommand();
         cmd.Transaction = transaction;
-        cmd.CommandText = $"SELECT {TransactionScopedFunctionName}(@lock_class, hashtext(@lock_key))";
+        cmd.CommandText = HoldUntilCommitSql;
         cmd.AddParam(CuratorSqlParameters.LockClass, lockClass);
         cmd.AddParam(CuratorSqlParameters.LockKey, lockKey);
         await cmd.ExecuteNonQueryAsync(cancellationToken);
@@ -90,7 +94,7 @@ public sealed class AdvisoryLockHandle : IAsyncDisposable
         try
         {
             await using var cmd = connection.CreateCommand();
-            cmd.CommandText = $"SELECT {ReleaseFunctionName}(@lock_class, hashtext(@lock_key))";
+            cmd.CommandText = ReleaseSql;
             cmd.AddParam(CuratorSqlParameters.LockClass, lockClass);
             cmd.AddParam(CuratorSqlParameters.LockKey, lockKey);
             await cmd.ExecuteNonQueryAsync(CancellationToken.None);

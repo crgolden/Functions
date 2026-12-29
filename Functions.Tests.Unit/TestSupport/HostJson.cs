@@ -5,17 +5,16 @@ using System.Text.Json;
 
 internal static class HostJson
 {
-    internal const string FileName = AzureFunctionsHostFixtureConstants.HostFileName;
-    internal const string FunctionTimeoutPropertyName = AzureFunctionsHostFixtureConstants.FunctionTimeoutPropertyName;
-
     internal static TimeSpan FunctionTimeout { get; } = ReadFunctionTimeout();
 
     private static TimeSpan ReadFunctionTimeout()
     {
-        using var document = JsonDocument.Parse(File.ReadAllText(FileName));
+        using var stream = typeof(HostJson).Assembly.GetManifestResourceStream(AzureFunctionsHostFixtureConstants.HostFileName)
+            ?? throw new InvalidOperationException($"{AzureFunctionsHostFixtureConstants.HostFileName} is not embedded in {typeof(HostJson).Assembly.FullName}.");
+        using var document = JsonDocument.Parse(stream);
         return TimeSpan.Parse(
-            document.RootElement.GetProperty(FunctionTimeoutPropertyName).GetString()
-                ?? throw new InvalidOperationException($"{FileName} carries no {FunctionTimeoutPropertyName}."),
+            document.RootElement.GetProperty(AzureFunctionsHostFixtureConstants.FunctionTimeoutPropertyName).GetString()
+                ?? throw new InvalidOperationException($"{AzureFunctionsHostFixtureConstants.HostFileName} carries no {AzureFunctionsHostFixtureConstants.FunctionTimeoutPropertyName}."),
             CultureInfo.InvariantCulture);
     }
 }

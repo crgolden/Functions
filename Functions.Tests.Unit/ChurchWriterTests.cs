@@ -1,7 +1,6 @@
 namespace Functions.Tests.Unit;
 
 using System.Data;
-using System.Globalization;
 using System.Text.Json;
 using Functions.Churches;
 using Functions.Tests.Unit.TestSupport;
@@ -182,17 +181,15 @@ public sealed class ChurchWriterTests
     public async Task UpsertAsync_NormalizesPhoneZipAndWebsite()
     {
         // Arrange
-        var areaCode = Random.Shared.Next(200, 1000);
-        var exchange = Random.Shared.Next(200, 1000);
-        var lineNumber = Random.Shared.Next(1000, 10000);
-        var zipFiveDigits = Random.Shared.Next(10000, 100000).ToString(CultureInfo.InvariantCulture);
-        var zipPlusFour = Random.Shared.Next(1000, 10000).ToString(CultureInfo.InvariantCulture);
+        var phoneNumber = Generated.NewPhoneNumber();
+        var zipFiveDigits = Generated.NewZip();
+        var zipPlusFour = Generated.DigitToken(NormalizerFixtureConstants.ZipPlusFourDigitCount);
         var websiteHost = Generated.NewHost();
         var connection = new FakeDbConnection();
         var writer = NewWriter(connection);
         var req = NewFullRequest() with
         {
-            PhoneNumber = $"({areaCode}) {exchange}-{lineNumber}",
+            PhoneNumber = phoneNumber,
             Zip = $"{zipFiveDigits}-{zipPlusFour}",
             Website = $"{Uri.UriSchemeHttp}://{websiteHost}/",
         };
@@ -203,7 +200,7 @@ public sealed class ChurchWriterTests
         // Assert
         var insert = SingleChurchInsert(connection);
         Assert.Equal(
-            $"{NorthAmericanCountryCode}{areaCode}{exchange}{lineNumber}",
+            $"{NorthAmericanCountryCode}{string.Concat(phoneNumber.Split('-'))}",
             insert.Parameters[ChurchSqlParameters.Phone].Value);
         Assert.Equal(zipFiveDigits, insert.Parameters[ChurchSqlParameters.Zip].Value);
         Assert.Equal($"{Uri.UriSchemeHttps}://{websiteHost}", insert.Parameters[ChurchSqlParameters.Website].Value);
@@ -433,8 +430,8 @@ public sealed class ChurchWriterTests
         var state = Generated.NewStateCodeText();
         var connection = new FakeDbConnection();
         connection.Enqueue(FakeDbCommand.WithScalarResult(null));
-        connection.Enqueue(FakeDbCommand.WithScalarResult(1));
-        connection.Enqueue(FakeDbCommand.WithScalarResult(0));
+        connection.Enqueue(SlugExists());
+        connection.Enqueue(SlugFree());
         var writer = NewWriter(connection);
 
         // Act
@@ -458,7 +455,7 @@ public sealed class ChurchWriterTests
         var connection = new FakeDbConnection();
         connection.Enqueue(FakeDbCommand.WithScalarResult(null));
         connection.Enqueue(FakeDbCommand.WithScalarResult(null));
-        connection.Enqueue(FakeDbCommand.WithScalarResult(1));
+        connection.Enqueue(SlugExists());
         var writer = NewWriter(connection);
 
         // Act
@@ -529,7 +526,7 @@ public sealed class ChurchWriterTests
         var connection = new FakeDbConnection();
         connection.Enqueue(FakeDbCommand.WithScalarResult(null));
         connection.Enqueue(FakeDbCommand.WithScalarResult(null));
-        connection.Enqueue(FakeDbCommand.WithScalarResult(1));
+        connection.Enqueue(SlugExists());
         var (senders, sent) = FakeServiceBus.CreateSenders();
         var writer = new ChurchWriter(connection, senders);
 
@@ -742,7 +739,7 @@ public sealed class ChurchWriterTests
         // Arrange
         var churchId = Guid.NewGuid();
         var connection = new FakeDbConnection();
-        connection.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        connection.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         var (senders, sent) = FakeServiceBus.CreateSenders();
         var writer = new ChurchWriter(connection, senders);
 
@@ -781,7 +778,7 @@ public sealed class ChurchWriterTests
         // Arrange
         var campusId = Generated.NewCampusId();
         var connection = new FakeDbConnection();
-        connection.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        connection.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         var (senders, sent) = FakeServiceBus.CreateSenders();
         var writer = new ChurchWriter(connection, senders);
 
@@ -859,4 +856,8 @@ public sealed class ChurchWriterTests
 
     private static string ExpectedSlug(string canonicalName, string city, string state) =>
         $"{canonicalName}-{city}-{state.ToLowerInvariant()}";
+
+    private static FakeDbCommand SlugExists() => FakeDbCommand.WithScalarResult(ElementCountConstants.Single);
+
+    private static FakeDbCommand SlugFree() => FakeDbCommand.WithScalarResult(ElementCountConstants.None);
 }

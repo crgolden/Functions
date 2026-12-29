@@ -18,7 +18,7 @@ public sealed class OpenCriticCacheRepositoryTests
         var cursor = await repository.GetCursorAsync(OpenCriticPlatforms.Ps5, TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(0, cursor);
+        Assert.Equal(ElementCountConstants.None, cursor);
     }
 
     [Fact]
@@ -33,7 +33,7 @@ public sealed class OpenCriticCacheRepositoryTests
         var cursor = await repository.GetCursorAsync(OpenCriticPlatforms.Ps5, TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(0, cursor);
+        Assert.Equal(ElementCountConstants.None, cursor);
     }
 
     [Fact]
@@ -58,7 +58,7 @@ public sealed class OpenCriticCacheRepositoryTests
     {
         // Arrange
         var dataSource = new FakeDbDataSource();
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         var repository = new OpenCriticCacheRepository(dataSource);
 
         // Act
@@ -82,7 +82,7 @@ public sealed class OpenCriticCacheRepositoryTests
         await repository.SaveGamesAsync([], TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(0, dataSource.ConnectionsCreated);
+        Assert.Equal(ElementCountConstants.None, dataSource.ConnectionsCreated);
     }
 
     [Fact]
@@ -90,7 +90,7 @@ public sealed class OpenCriticCacheRepositoryTests
     {
         // Arrange
         var dataSource = new FakeDbDataSource();
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         var repository = new OpenCriticCacheRepository(dataSource);
 
         // Act
@@ -106,9 +106,9 @@ public sealed class OpenCriticCacheRepositoryTests
     {
         // Arrange
         var dataSource = new FakeDbDataSource();
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         var repository = new OpenCriticCacheRepository(dataSource);
         OpenCriticGame[] games = [ScoredGame(), UnscoredGame(), ScoredGame()];
 
@@ -116,7 +116,7 @@ public sealed class OpenCriticCacheRepositoryTests
         await repository.SaveGamesAsync(games, TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(1, dataSource.ConnectionsCreated);
+        Assert.Equal(ElementCountConstants.Single, dataSource.ConnectionsCreated);
         Assert.Equal(games.Length, dataSource.ExecutedCommands.Count);
     }
 

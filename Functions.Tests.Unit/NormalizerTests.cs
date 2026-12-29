@@ -33,16 +33,14 @@ public sealed class NormalizerTests
     public void NormalizePhone_ValidFormats_ReturnsE164(string phoneFormat)
     {
         // Arrange
-        var areaCode = Random.Shared.Next(200, 1000);
-        var exchange = Random.Shared.Next(200, 1000);
-        var lineNumber = Random.Shared.Next(1000, 10000);
-        var formattedPhone = string.Format(CultureInfo.InvariantCulture, phoneFormat, areaCode, exchange, lineNumber);
+        var phoneParts = NewPhoneNumber().Split('-');
+        var formattedPhone = string.Format(CultureInfo.InvariantCulture, phoneFormat, [.. phoneParts]);
 
         // Act
         var normalized = Normalizer.NormalizePhone(formattedPhone);
 
         // Assert
-        Assert.Equal($"{Normalizer.NorthAmericanE164Prefix}{areaCode}{exchange}{lineNumber}", normalized);
+        Assert.Equal($"{Normalizer.NorthAmericanE164Prefix}{string.Concat(phoneParts)}", normalized);
     }
 
     [Theory]
@@ -71,7 +69,7 @@ public sealed class NormalizerTests
     public void NormalizePhone_FewerDigitsThanANorthAmericanNumber_ReturnsNull()
     {
         // Arrange
-        var tooFewDigitCount = Random.Shared.Next(1, NorthAmericanDigitCount);
+        var tooFewDigitCount = Random.Shared.Next(NorthAmericanDigitCount - 1) + 1;
         var tooFewDigits = DigitToken(tooFewDigitCount);
 
         // Act
@@ -85,7 +83,7 @@ public sealed class NormalizerTests
     public void NormalizePhone_MoreDigitsThanACountryCodedNorthAmericanNumber_ReturnsNull()
     {
         // Arrange
-        var tooManyDigitCount = Random.Shared.Next(NorthAmericanDigitCount + 2, 20);
+        var tooManyDigitCount = NorthAmericanDigitCount + 1 + NewOverflowMargin();
         var tooManyDigits = DigitToken(tooManyDigitCount);
 
         // Act
@@ -103,16 +101,15 @@ public sealed class NormalizerTests
     public void NormalizeZip_ValidFormats_ReturnsFiveDigits(string zipFormat)
     {
         // Arrange
-        var zipPrefix = Random.Shared.Next(10, 100);
-        var zipSuffix = Random.Shared.Next(100, 1000);
-        var plusFour = Random.Shared.Next(1000, 10000);
-        var formattedZip = string.Format(CultureInfo.InvariantCulture, zipFormat, zipPrefix, zipSuffix, plusFour);
+        var zip = NewZip();
+        var plusFour = DigitToken(ZipPlusFourDigitCount);
+        var formattedZip = string.Format(CultureInfo.InvariantCulture, zipFormat, zip[..1], zip[1..], plusFour);
 
         // Act
         var normalized = Normalizer.NormalizeZip(formattedZip);
 
         // Assert
-        Assert.Equal($"{zipPrefix}{zipSuffix}", normalized);
+        Assert.Equal(zip, normalized);
     }
 
     [Theory]
@@ -131,7 +128,7 @@ public sealed class NormalizerTests
     public void NormalizeZip_TooFewDigitsForAZipCode_ReturnsNull()
     {
         // Arrange
-        var tooFewDigitCount = Random.Shared.Next(1, ZipDigitCount);
+        var tooFewDigitCount = Random.Shared.Next(ZipDigitCount - 1) + 1;
         var tooFewDigits = DigitToken(tooFewDigitCount);
 
         // Act
@@ -299,8 +296,8 @@ public sealed class NormalizerTests
     public void NormalizeBlank_InvisibleCharacterInsideAWord_IsStripped()
     {
         // Arrange
-        var beforeBreak = Generated.LowercaseToken(5);
-        var afterBreak = Generated.LowercaseToken(4);
+        var beforeBreak = Generated.NewLettersOnlyToken();
+        var afterBreak = Generated.NewLettersOnlyToken();
 
         // Act
         var normalized = Normalizer.NormalizeBlank($"{beforeBreak}{ZeroWidthSpace}{afterBreak}");
@@ -313,8 +310,8 @@ public sealed class NormalizerTests
     public void NormalizeBlank_NoBreakSpace_BecomesAnOrdinarySpace()
     {
         // Arrange
-        var firstWord = Generated.LowercaseToken(6);
-        var secondWord = Generated.LowercaseToken(7);
+        var firstWord = Generated.NewLettersOnlyToken();
+        var secondWord = Generated.NewLettersOnlyToken();
 
         // Act
         var normalized = Normalizer.NormalizeBlank($"{firstWord}{NoBreakSpace}{secondWord}");
@@ -337,8 +334,8 @@ public sealed class NormalizerTests
     public void NormalizeBlank_InteriorNewline_IsPreserved()
     {
         // Arrange
-        var firstParagraph = Generated.LowercaseToken(8);
-        var secondParagraph = Generated.LowercaseToken(9);
+        var firstParagraph = Generated.NewLettersOnlyToken();
+        var secondParagraph = Generated.NewLettersOnlyToken();
 
         // Act
         var normalized = Normalizer.NormalizeBlank(firstParagraph + ParagraphBreak + secondParagraph);
@@ -351,8 +348,8 @@ public sealed class NormalizerTests
     public void NormalizeBlank_InteriorTab_IsPreserved()
     {
         // Arrange
-        var beforeTab = Generated.LowercaseToken(6);
-        var afterTab = Generated.LowercaseToken(7);
+        var beforeTab = Generated.NewLettersOnlyToken();
+        var afterTab = Generated.NewLettersOnlyToken();
 
         // Act
         var normalized = Normalizer.NormalizeBlank(beforeTab + Tab + afterTab);
@@ -395,7 +392,7 @@ public sealed class NormalizerTests
     {
         // Arrange
         var propertyName = NewJsonPropertyName();
-        var numericValue = Random.Shared.Next(1, 1000);
+        var numericValue = Generated.NewCount();
         using var doc = JsonDocument.Parse(JsonObject(new Dictionary<string, object> { [propertyName] = numericValue }));
 
         // Act

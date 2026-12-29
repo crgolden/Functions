@@ -104,6 +104,98 @@ public sealed class EnrichmentRepository
             enriched_at = now()
         """;
 
+    private const string GetStoreProductsSql = """
+        SELECT g.game_id, g.canonical_title, c.title_id, c.store_product_id
+        FROM games g
+        JOIN psn_catalog_cache c ON c.game_id = g.game_id
+        LEFT JOIN game_enrichment ge ON ge.game_id = g.game_id
+        WHERE c.store_product_id IS NOT NULL
+          AND COALESCE(ge.psn_enriched, false) = false
+        ORDER BY ge.psn_attempted_at NULLS FIRST, g.game_id
+        LIMIT @limit
+        """;
+
+    private const string GetGenresWithLabelsSql = "SELECT genre_id, name, display_name, priority FROM genres WHERE active = true";
+    private const string GetOpenCriticGamesSql = "SELECT oc_game_id, name, top_critic_score, tier, percent_recommended FROM opencritic_cache";
+    private const string GetRawgCacheSql = "SELECT normalized_title, rawg_game_id, raw FROM rawg_cache WHERE normalized_title = @normalized_title";
+
+    private const string SaveRawgCacheSql = """
+        INSERT INTO rawg_cache (normalized_title, rawg_game_id, raw)
+        VALUES (@normalized_title, @rawg_game_id, @raw::jsonb)
+        ON CONFLICT (normalized_title) DO UPDATE SET
+            rawg_game_id = EXCLUDED.rawg_game_id,
+            raw = EXCLUDED.raw,
+            fetched_at = now()
+        """;
+
+    private const string GetPsnCatalogCacheSql = """
+        SELECT title_id, concept_id, genres, star_rating, publisher, release_date, cover_image_url,
+               content_rating, rating_authority, multiplayer, concept_fetched_at, concept_type
+        FROM psn_catalog_cache WHERE title_id = @title_id
+        """;
+
+    private const string SavePsnCatalogCacheSql = """
+        INSERT INTO psn_catalog_cache (title_id, concept_id, genres, star_rating, publisher,
+                                        release_date, cover_image_url, content_rating,
+                                        rating_authority, multiplayer, concept_fetched_at, concept_type)
+        VALUES (@title_id, @concept_id, @genres, @star_rating, @publisher, @release_date::date,
+                @cover_image_url, @content_rating, @rating_authority, @multiplayer, now(), @concept_type)
+        ON CONFLICT (title_id) DO UPDATE SET
+            concept_id = EXCLUDED.concept_id,
+            genres = EXCLUDED.genres,
+            star_rating = EXCLUDED.star_rating,
+            publisher = EXCLUDED.publisher,
+            release_date = EXCLUDED.release_date,
+            cover_image_url = COALESCE(EXCLUDED.cover_image_url, psn_catalog_cache.cover_image_url),
+            content_rating = EXCLUDED.content_rating,
+            rating_authority = EXCLUDED.rating_authority,
+            multiplayer = EXCLUDED.multiplayer,
+            concept_fetched_at = now(),
+            concept_type = EXCLUDED.concept_type,
+            fetched_at = now()
+        """;
+
+    private const string ClassifyMediaAppSql = """
+        UPDATE games SET content_kind = @content_kind, updated_at = now()
+        WHERE game_id IN (SELECT game_id FROM game_concepts WHERE concept_id = @concept_id)
+          AND content_kind IS DISTINCT FROM @content_kind
+        """;
+
+    private const string GetEnrichmentNeedsSql = """
+        SELECT candidate.game_id,
+               game_enrichment.game_id IS NULL OR NOT game_enrichment.rawg_enriched,
+               game_enrichment.game_id IS NULL OR NOT game_enrichment.opencritic_enriched,
+               game_enrichment.game_id IS NULL OR NOT game_enrichment.psn_enriched
+        FROM unnest(@game_ids::uuid[]) AS candidate(game_id)
+        LEFT JOIN game_enrichment ON game_enrichment.game_id = candidate.game_id
+        WHERE game_enrichment.game_id IS NULL
+           OR NOT game_enrichment.rawg_enriched
+           OR NOT game_enrichment.opencritic_enriched
+           OR NOT game_enrichment.psn_enriched
+        """;
+
+    private const string GetActiveGenresSql = "SELECT genre_id, name, priority FROM genres WHERE active = true";
+    private const string ListPublisherTierRulesSql = "SELECT tier_id, pattern, tier, match_kind FROM publisher_tiers";
+    private const string GetFingerprintSql = "SELECT rules_fingerprint FROM curation_rule_pass_state WHERE pass_name = @pass_name";
+
+    private const string SetFingerprintSql = """
+        INSERT INTO curation_rule_pass_state (pass_name, rules_fingerprint)
+        VALUES (@pass_name, @fingerprint)
+        ON CONFLICT (pass_name) DO UPDATE SET
+            rules_fingerprint = EXCLUDED.rules_fingerprint, last_ran_at = now()
+        """;
+
+    private const string ListGameTiersSql = """
+        SELECT game_id, publisher, developer, aaa_tier FROM game_enrichment
+        WHERE publisher IS NOT NULL OR developer IS NOT NULL
+        """;
+
+    private const string UpdateGameTiersSql = """
+        UPDATE game_enrichment SET aaa_tier = changed.aaa_tier
+        FROM unnest(@game_ids, @aaa_tiers) AS changed (game_id, aaa_tier)
+        WHERE game_enrichment.game_id = changed.game_id
+        """;
+
     private readonly DbDataSource _dataSource;
 
     public EnrichmentRepository(DbDataSource dataSource) => _dataSource = dataSource;
@@ -122,26 +214,17 @@ public sealed class EnrichmentRepository
     {
         await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
         await using var cmd = connection.CreateCommand();
-        cmd.CommandText = """
-            SELECT g.game_id, g.canonical_title, c.title_id, c.store_product_id
-            FROM games g
-            JOIN psn_catalog_cache c ON c.game_id = g.game_id
-            LEFT JOIN game_enrichment ge ON ge.game_id = g.game_id
-            WHERE c.store_product_id IS NOT NULL
-              AND COALESCE(ge.psn_enriched, false) = false
-            ORDER BY ge.psn_attempted_at NULLS FIRST, g.game_id
-            LIMIT @limit
-            """;
+        cmd.CommandText = GetStoreProductsSql;
         cmd.AddParam(CuratorSqlParameters.Limit, limit);
         await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
         var candidates = new List<StoreProductCandidate>();
         while (await reader.ReadAsync(cancellationToken))
         {
             candidates.Add(new StoreProductCandidate(
-                reader.GetGuid(0),
-                reader.GetString(1),
-                reader.GetString(2),
-                reader.GetString(3)));
+                reader.GetGuid(StoreProductColumns.GameId),
+                reader.GetString(StoreProductColumns.CanonicalTitle),
+                reader.GetString(StoreProductColumns.TitleId),
+                reader.GetString(StoreProductColumns.StoreProductId)));
         }
 
         return candidates;
@@ -151,16 +234,16 @@ public sealed class EnrichmentRepository
     {
         await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
         await using var cmd = connection.CreateCommand();
-        cmd.CommandText = "SELECT genre_id, name, display_name, priority FROM genres WHERE active = true";
+        cmd.CommandText = GetGenresWithLabelsSql;
         await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
         var genres = new List<StoreGenre>();
         while (await reader.ReadAsync(cancellationToken))
         {
             genres.Add(new StoreGenre(
-                reader.GetGuid(0),
-                reader.GetString(1),
-                reader.GetString(2),
-                reader.GetInt32(3)));
+                reader.GetGuid(StoreGenreColumns.GenreId),
+                reader.GetString(StoreGenreColumns.Name),
+                reader.GetString(StoreGenreColumns.DisplayName),
+                reader.GetInt32(StoreGenreColumns.Priority)));
         }
 
         return genres;
@@ -170,18 +253,17 @@ public sealed class EnrichmentRepository
     {
         await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
         await using var cmd = connection.CreateCommand();
-        cmd.CommandText =
-            "SELECT oc_game_id, name, top_critic_score, tier, percent_recommended FROM opencritic_cache";
+        cmd.CommandText = GetOpenCriticGamesSql;
         await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
         var games = new List<OpenCriticGame>();
         while (await reader.ReadAsync(cancellationToken))
         {
             games.Add(new OpenCriticGame(
-                reader.GetInt32(0),
-                reader.GetString(1),
-                reader.IsDBNull(2) ? null : reader.GetDouble(2),
-                reader.IsDBNull(3) ? null : reader.GetString(3),
-                reader.IsDBNull(4) ? null : reader.GetDouble(4)));
+                reader.GetInt32(OpenCriticGameColumns.OcGameId),
+                reader.GetString(OpenCriticGameColumns.Name),
+                reader.IsDBNull(OpenCriticGameColumns.TopCriticScore) ? null : reader.GetDouble(OpenCriticGameColumns.TopCriticScore),
+                reader.IsDBNull(OpenCriticGameColumns.Tier) ? null : reader.GetString(OpenCriticGameColumns.Tier),
+                reader.IsDBNull(OpenCriticGameColumns.PercentRecommended) ? null : reader.GetDouble(OpenCriticGameColumns.PercentRecommended)));
         }
 
         return games;
@@ -192,8 +274,7 @@ public sealed class EnrichmentRepository
         var normalizedTitle = RawgMatcher.Normalize(title);
         await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
         await using var cmd = connection.CreateCommand();
-        cmd.CommandText =
-            "SELECT normalized_title, rawg_game_id, raw FROM rawg_cache WHERE normalized_title = @normalized_title";
+        cmd.CommandText = GetRawgCacheSql;
         cmd.AddParam(CuratorSqlParameters.NormalizedTitle, normalizedTitle);
         await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
         if (!await reader.ReadAsync(cancellationToken))
@@ -202,9 +283,9 @@ public sealed class EnrichmentRepository
         }
 
         return new RawgCacheEntry(
-            reader.GetString(0),
-            reader.IsDBNull(1) ? null : reader.GetInt32(1),
-            reader.IsDBNull(2) ? null : reader.GetString(2));
+            reader.GetString(RawgCacheColumns.NormalizedTitle),
+            reader.IsDBNull(RawgCacheColumns.RawgGameId) ? null : reader.GetInt32(RawgCacheColumns.RawgGameId),
+            reader.IsDBNull(RawgCacheColumns.Raw) ? null : reader.GetString(RawgCacheColumns.Raw));
     }
 
     public async Task SaveRawgCacheAsync(
@@ -216,14 +297,7 @@ public sealed class EnrichmentRepository
         var normalizedTitle = RawgMatcher.Normalize(title);
         await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
         await using var cmd = connection.CreateCommand();
-        cmd.CommandText = """
-            INSERT INTO rawg_cache (normalized_title, rawg_game_id, raw)
-            VALUES (@normalized_title, @rawg_game_id, @raw::jsonb)
-            ON CONFLICT (normalized_title) DO UPDATE SET
-                rawg_game_id = EXCLUDED.rawg_game_id,
-                raw = EXCLUDED.raw,
-                fetched_at = now()
-            """;
+        cmd.CommandText = SaveRawgCacheSql;
         cmd.AddParam(CuratorSqlParameters.NormalizedTitle, normalizedTitle);
         cmd.AddParam(CuratorSqlParameters.RawgGameId, rawgGameId);
         cmd.AddParam(CuratorSqlParameters.Raw, raw);
@@ -236,11 +310,7 @@ public sealed class EnrichmentRepository
     {
         await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
         await using var cmd = connection.CreateCommand();
-        cmd.CommandText = """
-            SELECT title_id, concept_id, genres, star_rating, publisher, release_date, cover_image_url,
-                   content_rating, rating_authority, multiplayer, concept_fetched_at, concept_type
-            FROM psn_catalog_cache WHERE title_id = @title_id
-            """;
+        cmd.CommandText = GetPsnCatalogCacheSql;
         cmd.AddParam(CuratorSqlParameters.TitleId, titleId);
         await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
         if (!await reader.ReadAsync(cancellationToken))
@@ -249,18 +319,18 @@ public sealed class EnrichmentRepository
         }
 
         return new PsnCatalogCacheEntry(
-            reader.GetString(0),
-            reader.IsDBNull(1) ? null : reader.GetString(1),
-            reader.IsDBNull(2) ? [] : reader.GetValue(2) as string[] ?? [],
-            reader.IsDBNull(3) ? null : reader.GetDouble(3),
-            reader.IsDBNull(4) ? null : reader.GetString(4),
-            reader.IsDBNull(5) ? null : reader.GetFieldValue<DateOnly>(5),
-            reader.IsDBNull(6) || !Uri.TryCreate(reader.GetString(6), UriKind.Absolute, out var cover) ? null : cover,
-            reader.IsDBNull(7) ? null : reader.GetString(7),
-            reader.IsDBNull(8) ? null : reader.GetString(8),
-            reader.IsDBNull(9) ? null : reader.GetBoolean(9),
-            reader.IsDBNull(10) ? null : reader.GetFieldValue<DateTimeOffset>(10),
-            reader.IsDBNull(11) ? null : reader.GetString(11));
+            reader.GetString(PsnCatalogColumns.TitleId),
+            reader.IsDBNull(PsnCatalogColumns.ConceptId) ? null : reader.GetString(PsnCatalogColumns.ConceptId),
+            reader.IsDBNull(PsnCatalogColumns.Genres) ? [] : reader.GetValue(PsnCatalogColumns.Genres) as string[] ?? [],
+            reader.IsDBNull(PsnCatalogColumns.StarRating) ? null : reader.GetDouble(PsnCatalogColumns.StarRating),
+            reader.IsDBNull(PsnCatalogColumns.Publisher) ? null : reader.GetString(PsnCatalogColumns.Publisher),
+            reader.IsDBNull(PsnCatalogColumns.ReleaseDate) ? null : reader.GetFieldValue<DateOnly>(PsnCatalogColumns.ReleaseDate),
+            reader.IsDBNull(PsnCatalogColumns.CoverImageUrl) || !Uri.TryCreate(reader.GetString(PsnCatalogColumns.CoverImageUrl), UriKind.Absolute, out var cover) ? null : cover,
+            reader.IsDBNull(PsnCatalogColumns.ContentRating) ? null : reader.GetString(PsnCatalogColumns.ContentRating),
+            reader.IsDBNull(PsnCatalogColumns.RatingAuthority) ? null : reader.GetString(PsnCatalogColumns.RatingAuthority),
+            reader.IsDBNull(PsnCatalogColumns.Multiplayer) ? null : reader.GetBoolean(PsnCatalogColumns.Multiplayer),
+            reader.IsDBNull(PsnCatalogColumns.ConceptFetchedAt) ? null : reader.GetFieldValue<DateTimeOffset>(PsnCatalogColumns.ConceptFetchedAt),
+            reader.IsDBNull(PsnCatalogColumns.ConceptType) ? null : reader.GetString(PsnCatalogColumns.ConceptType));
     }
 
     public async Task SavePsnCatalogCacheAsync(
@@ -269,26 +339,7 @@ public sealed class EnrichmentRepository
     {
         await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
         await using var cmd = connection.CreateCommand();
-        cmd.CommandText = """
-            INSERT INTO psn_catalog_cache (title_id, concept_id, genres, star_rating, publisher,
-                                            release_date, cover_image_url, content_rating,
-                                            rating_authority, multiplayer, concept_fetched_at, concept_type)
-            VALUES (@title_id, @concept_id, @genres, @star_rating, @publisher, @release_date::date,
-                    @cover_image_url, @content_rating, @rating_authority, @multiplayer, now(), @concept_type)
-            ON CONFLICT (title_id) DO UPDATE SET
-                concept_id = EXCLUDED.concept_id,
-                genres = EXCLUDED.genres,
-                star_rating = EXCLUDED.star_rating,
-                publisher = EXCLUDED.publisher,
-                release_date = EXCLUDED.release_date,
-                cover_image_url = COALESCE(EXCLUDED.cover_image_url, psn_catalog_cache.cover_image_url),
-                content_rating = EXCLUDED.content_rating,
-                rating_authority = EXCLUDED.rating_authority,
-                multiplayer = EXCLUDED.multiplayer,
-                concept_fetched_at = now(),
-                concept_type = EXCLUDED.concept_type,
-                fetched_at = now()
-            """;
+        cmd.CommandText = SavePsnCatalogCacheSql;
         cmd.AddParam(CuratorSqlParameters.TitleId, entry.TitleId);
         cmd.AddParam(CuratorSqlParameters.ConceptId, entry.ConceptId);
         cmd.AddParam(CuratorSqlParameters.Genres, entry.Genres.ToArray());
@@ -306,11 +357,7 @@ public sealed class EnrichmentRepository
             && string.Equals(entry.ConceptType, ContentKinds.ApplicationConceptType, StringComparison.Ordinal))
         {
             await using var classify = connection.CreateCommand();
-            classify.CommandText = """
-                UPDATE games SET content_kind = @content_kind, updated_at = now()
-                WHERE game_id IN (SELECT game_id FROM game_concepts WHERE concept_id = @concept_id)
-                  AND content_kind IS DISTINCT FROM @content_kind
-                """;
+            classify.CommandText = ClassifyMediaAppSql;
             classify.AddParam(CuratorSqlParameters.ContentKind, ContentKinds.MediaApp);
             classify.AddParam(CuratorSqlParameters.ConceptId, entry.ConceptId);
             await classify.ExecuteNonQueryAsync(cancellationToken);
@@ -328,28 +375,17 @@ public sealed class EnrichmentRepository
 
         await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
         await using var cmd = connection.CreateCommand();
-        cmd.CommandText = """
-            SELECT candidate.game_id,
-                   game_enrichment.game_id IS NULL OR NOT game_enrichment.rawg_enriched,
-                   game_enrichment.game_id IS NULL OR NOT game_enrichment.opencritic_enriched,
-                   game_enrichment.game_id IS NULL OR NOT game_enrichment.psn_enriched
-            FROM unnest(@game_ids::uuid[]) AS candidate(game_id)
-            LEFT JOIN game_enrichment ON game_enrichment.game_id = candidate.game_id
-            WHERE game_enrichment.game_id IS NULL
-               OR NOT game_enrichment.rawg_enriched
-               OR NOT game_enrichment.opencritic_enriched
-               OR NOT game_enrichment.psn_enriched
-            """;
+        cmd.CommandText = GetEnrichmentNeedsSql;
         cmd.AddParam(CuratorSqlParameters.GameIds, gameIds.ToArray());
         await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
         var needs = new List<EnrichmentNeed>();
         while (await reader.ReadAsync(cancellationToken))
         {
             needs.Add(new EnrichmentNeed(
-                reader.GetGuid(0),
-                reader.GetBoolean(1),
-                reader.GetBoolean(2),
-                reader.GetBoolean(3)));
+                reader.GetGuid(EnrichmentNeedColumns.GameId),
+                reader.GetBoolean(EnrichmentNeedColumns.Rawg),
+                reader.GetBoolean(EnrichmentNeedColumns.OpenCritic),
+                reader.GetBoolean(EnrichmentNeedColumns.Psn)));
         }
 
         return needs;
@@ -359,15 +395,15 @@ public sealed class EnrichmentRepository
     {
         await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
         await using var cmd = connection.CreateCommand();
-        cmd.CommandText = "SELECT genre_id, name, priority FROM genres WHERE active = true";
+        cmd.CommandText = GetActiveGenresSql;
         await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
         var genres = new List<ActiveGenre>();
         while (await reader.ReadAsync(cancellationToken))
         {
             genres.Add(new ActiveGenre(
-                reader.GetGuid(0),
-                reader.GetString(1),
-                reader.GetInt32(2)));
+                reader.GetGuid(ActiveGenreColumns.GenreId),
+                reader.GetString(ActiveGenreColumns.Name),
+                reader.GetInt32(ActiveGenreColumns.Priority)));
         }
 
         return genres;
@@ -413,16 +449,16 @@ public sealed class EnrichmentRepository
     {
         await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
         await using var cmd = connection.CreateCommand();
-        cmd.CommandText = "SELECT tier_id, pattern, tier, match_kind FROM publisher_tiers";
+        cmd.CommandText = ListPublisherTierRulesSql;
         await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
         var rules = new List<PublisherTierRule>();
         while (await reader.ReadAsync(cancellationToken))
         {
             rules.Add(new PublisherTierRule(
-                reader.GetGuid(0),
-                reader.GetString(1),
-                reader.GetString(2),
-                reader.GetString(3)));
+                reader.GetGuid(TierRuleColumns.TierId),
+                reader.GetString(TierRuleColumns.Pattern),
+                reader.GetString(TierRuleColumns.Tier),
+                reader.GetString(TierRuleColumns.MatchKind)));
         }
 
         return rules;
@@ -432,7 +468,7 @@ public sealed class EnrichmentRepository
     {
         await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
         await using var cmd = connection.CreateCommand();
-        cmd.CommandText = "SELECT rules_fingerprint FROM curation_rule_pass_state WHERE pass_name = @pass_name";
+        cmd.CommandText = GetFingerprintSql;
         cmd.AddParam(CuratorSqlParameters.PassName, CurationPassNames.TierReclassification);
         var value = await cmd.ExecuteScalarAsync(cancellationToken);
         return value is null or DBNull ? null : value.ToString();
@@ -444,12 +480,7 @@ public sealed class EnrichmentRepository
     {
         await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
         await using var cmd = connection.CreateCommand();
-        cmd.CommandText = """
-            INSERT INTO curation_rule_pass_state (pass_name, rules_fingerprint)
-            VALUES (@pass_name, @fingerprint)
-            ON CONFLICT (pass_name) DO UPDATE SET
-                rules_fingerprint = EXCLUDED.rules_fingerprint, last_ran_at = now()
-            """;
+        cmd.CommandText = SetFingerprintSql;
         cmd.AddParam(CuratorSqlParameters.PassName, CurationPassNames.TierReclassification);
         cmd.AddParam(CuratorSqlParameters.Fingerprint, fingerprint);
         await cmd.ExecuteNonQueryAsync(cancellationToken);
@@ -465,23 +496,20 @@ public sealed class EnrichmentRepository
         var changedTiers = new List<string?>();
         await using (var cmd = connection.CreateCommand())
         {
-            cmd.CommandText = """
-                SELECT game_id, publisher, developer, aaa_tier FROM game_enrichment
-                WHERE publisher IS NOT NULL OR developer IS NOT NULL
-                """;
+            cmd.CommandText = ListGameTiersSql;
             await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
             while (await reader.ReadAsync(cancellationToken))
             {
-                var publisher = reader.IsDBNull(1) ? null : reader.GetString(1);
-                var developer = reader.IsDBNull(2) ? null : reader.GetString(2);
-                var storedTier = reader.IsDBNull(3) ? null : reader.GetString(3);
+                var publisher = reader.IsDBNull(GameTierColumns.Publisher) ? null : reader.GetString(GameTierColumns.Publisher);
+                var developer = reader.IsDBNull(GameTierColumns.Developer) ? null : reader.GetString(GameTierColumns.Developer);
+                var storedTier = reader.IsDBNull(GameTierColumns.AaaTier) ? null : reader.GetString(GameTierColumns.AaaTier);
                 var newTier = tierRules.ClassifyTier(publisher) ?? tierRules.ClassifyTier(developer);
                 if (string.Equals(newTier, storedTier, StringComparison.Ordinal))
                 {
                     continue;
                 }
 
-                changedGameIds.Add(reader.GetGuid(0));
+                changedGameIds.Add(reader.GetGuid(GameTierColumns.GameId));
                 changedTiers.Add(newTier);
             }
         }
@@ -492,14 +520,89 @@ public sealed class EnrichmentRepository
         }
 
         await using var updateCmd = connection.CreateCommand();
-        updateCmd.CommandText = """
-            UPDATE game_enrichment SET aaa_tier = changed.aaa_tier
-            FROM unnest(@game_ids, @aaa_tiers) AS changed (game_id, aaa_tier)
-            WHERE game_enrichment.game_id = changed.game_id
-            """;
+        updateCmd.CommandText = UpdateGameTiersSql;
         updateCmd.AddParam(CuratorSqlParameters.GameIds, changedGameIds.ToArray());
         updateCmd.AddParam(CuratorSqlParameters.AaaTiers, changedTiers.ToArray());
         await updateCmd.ExecuteNonQueryAsync(cancellationToken);
         return changedGameIds.Count;
+    }
+
+    private static class StoreProductColumns
+    {
+        public const int GameId = 0;
+        public const int CanonicalTitle = 1;
+        public const int TitleId = 2;
+        public const int StoreProductId = 3;
+    }
+
+    private static class StoreGenreColumns
+    {
+        public const int GenreId = 0;
+        public const int Name = 1;
+        public const int DisplayName = 2;
+        public const int Priority = 3;
+    }
+
+    private static class OpenCriticGameColumns
+    {
+        public const int OcGameId = 0;
+        public const int Name = 1;
+        public const int TopCriticScore = 2;
+        public const int Tier = 3;
+        public const int PercentRecommended = 4;
+    }
+
+    private static class RawgCacheColumns
+    {
+        public const int NormalizedTitle = 0;
+        public const int RawgGameId = 1;
+        public const int Raw = 2;
+    }
+
+    private static class PsnCatalogColumns
+    {
+        public const int TitleId = 0;
+        public const int ConceptId = 1;
+        public const int Genres = 2;
+        public const int StarRating = 3;
+        public const int Publisher = 4;
+        public const int ReleaseDate = 5;
+        public const int CoverImageUrl = 6;
+        public const int ContentRating = 7;
+        public const int RatingAuthority = 8;
+        public const int Multiplayer = 9;
+        public const int ConceptFetchedAt = 10;
+        public const int ConceptType = 11;
+    }
+
+    private static class EnrichmentNeedColumns
+    {
+        public const int GameId = 0;
+        public const int Rawg = 1;
+        public const int OpenCritic = 2;
+        public const int Psn = 3;
+    }
+
+    private static class ActiveGenreColumns
+    {
+        public const int GenreId = 0;
+        public const int Name = 1;
+        public const int Priority = 2;
+    }
+
+    private static class TierRuleColumns
+    {
+        public const int TierId = 0;
+        public const int Pattern = 1;
+        public const int Tier = 2;
+        public const int MatchKind = 3;
+    }
+
+    private static class GameTierColumns
+    {
+        public const int GameId = 0;
+        public const int Publisher = 1;
+        public const int Developer = 2;
+        public const int AaaTier = 3;
     }
 }

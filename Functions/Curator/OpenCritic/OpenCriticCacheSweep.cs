@@ -8,10 +8,14 @@ using Microsoft.Extensions.Configuration;
 
 public sealed class OpenCriticCacheSweep
 {
+    internal const string Schedule = "0 0 5 * * *";
+
     private const string SweepSkippedEvent = "curator.opencritic.sweep-skipped";
     private const string SweepCursorContendedEvent = "curator.opencritic.sweep-cursor-contended";
     private const string SweepKeysRejectedEvent = "curator.opencritic.sweep-keys-rejected";
     private const string SweepKeysRateLimitedEvent = "curator.opencritic.sweep-keys-rate-limited";
+    private const string NoKeyDetail = $"No {CuratorConfigurationKeys.OpenCriticRapidApiKey} is configured.";
+    private const string PlatformsTagName = "platforms";
 
     private readonly OpenCriticCacheRepository _repository;
     private readonly IOpenCriticClient _client;
@@ -34,13 +38,13 @@ public sealed class OpenCriticCacheSweep
 
     [Function(nameof(OpenCriticCacheSweep))]
     public async Task Run(
-        [TimerTrigger("0 0 5 * * *")] TimerInfo timer,
+        [TimerTrigger(Schedule)] TimerInfo timer,
         CancellationToken cancellationToken)
     {
         if (_rapidApiKeys.Count == 0)
         {
             Telemetry.Tracing.RecordHandledFailure(
-                SweepSkippedEvent, "No OpenCriticRapidApiKey is configured.");
+                SweepSkippedEvent, NoKeyDetail);
             return;
         }
 
@@ -58,7 +62,7 @@ public sealed class OpenCriticCacheSweep
             {
                 Telemetry.Tracing.RecordEvent(SweepCursorContendedEvent, new ActivityTagsCollection
                 {
-                    { "platforms", string.Join(", ", outcome.ContendedPlatforms) },
+                    { PlatformsTagName, string.Join(", ", outcome.ContendedPlatforms) },
                 });
             }
         }

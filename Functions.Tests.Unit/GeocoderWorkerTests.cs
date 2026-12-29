@@ -37,8 +37,8 @@ public sealed class GeocoderWorkerTests
         var (lat, lng) = CensusGeocoder.ParseCensusResponse(CensusResponseWithoutMatches());
 
         // Assert
-        Assert.Equal(0m, lat);
-        Assert.Equal(0m, lng);
+        Assert.Equal(decimal.Zero, lat);
+        Assert.Equal(decimal.Zero, lng);
     }
 
     [Fact]
@@ -52,8 +52,8 @@ public sealed class GeocoderWorkerTests
         var (lat, lng) = await worker.GeocodeAsync(req, TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(0m, lat);
-        Assert.Equal(0m, lng);
+        Assert.Equal(decimal.Zero, lat);
+        Assert.Equal(decimal.Zero, lng);
     }
 
     [Fact]
@@ -67,8 +67,8 @@ public sealed class GeocoderWorkerTests
         var (lat, lng) = await worker.GeocodeAsync(req, TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(0m, lat);
-        Assert.Equal(0m, lng);
+        Assert.Equal(decimal.Zero, lat);
+        Assert.Equal(decimal.Zero, lng);
     }
 
     [Fact]
@@ -115,8 +115,8 @@ public sealed class GeocoderWorkerTests
         var (lat, lng) = await worker.GeocodeAsync(NewFullRequest(), TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(0m, lat);
-        Assert.Equal(0m, lng);
+        Assert.Equal(decimal.Zero, lat);
+        Assert.Equal(decimal.Zero, lng);
     }
 
     [Fact]
@@ -129,8 +129,8 @@ public sealed class GeocoderWorkerTests
         var (lat, lng) = await worker.GeocodeAsync(NewFullRequest(), TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(0m, lat);
-        Assert.Equal(0m, lng);
+        Assert.Equal(decimal.Zero, lat);
+        Assert.Equal(decimal.Zero, lng);
     }
 
     [Fact]

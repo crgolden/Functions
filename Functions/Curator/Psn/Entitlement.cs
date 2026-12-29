@@ -43,5 +43,5 @@ public sealed record Entitlement
 
     public string? TitleMetaName { get; init; }
 
-    public string Raw { get; init; } = "{}";
+    public string Raw { get; init; } = JsonText.EmptyObject;
 }

@@ -121,7 +121,7 @@ public sealed class LibraryRepositoryTests : IAsyncLifetime
         var entries = await _database.ScalarAsync<long>(EntryCountSql, Token, _identitySub);
 
         Assert.Equal([TitlePlatform.Ps5], platforms);
-        Assert.Equal(1L, entries);
+        Assert.Equal(ElementCountConstants.Single, entries);
     }
 
     [Fact]
@@ -138,7 +138,7 @@ public sealed class LibraryRepositoryTests : IAsyncLifetime
         var entries = await _database.ScalarAsync<long>(EntryCountSql, Token, _identitySub);
 
         Assert.Equal([TitlePlatform.Ps5], platforms);
-        Assert.Equal(1L, entries);
+        Assert.Equal(ElementCountConstants.Single, entries);
     }
 
     [Fact]
@@ -233,7 +233,7 @@ public sealed class LibraryRepositoryTests : IAsyncLifetime
 
         var percent = await _database.ScalarAsync<short>(PercentSql, Token, _identitySub, gameId);
 
-        Assert.Equal(1, updated);
+        Assert.Equal(ElementCountConstants.Single, updated);
         Assert.Equal((short)refreshedProgress, percent);
     }
 
@@ -347,7 +347,7 @@ public sealed class LibraryRepositoryTests : IAsyncLifetime
         var storedPlatforms = await _database.ScalarAsync<string[]>(
             PlatformsSql, Token, _identitySub, gameId);
 
-        Assert.Equal(1L, rowCount);
+        Assert.Equal(ElementCountConstants.Single, rowCount);
         Assert.Equal(winningEntitlementId, storedEntitlementId);
         Assert.Equal([TitlePlatform.Ps4, TitlePlatform.Ps5], storedPlatforms);
     }
@@ -374,7 +374,7 @@ public sealed class LibraryRepositoryTests : IAsyncLifetime
 
         var stored = await _database.ScalarAsync<long>(DownloadSizeSql, Token, gameId, TitlePlatform.Ps3);
 
-        Assert.Equal(1, written);
+        Assert.Equal(ElementCountConstants.Single, written);
         Assert.Equal(larger, stored);
     }
 
@@ -392,7 +392,7 @@ public sealed class LibraryRepositoryTests : IAsyncLifetime
 
         var stored = await _database.ScalarOrDefaultAsync<long>(DownloadSizeSql, Token, gameId, TitlePlatform.Ps3);
 
-        Assert.Equal(0, written);
+        Assert.Equal(ElementCountConstants.None, written);
         Assert.Null(stored);
     }
 

@@ -1,11 +1,14 @@
 namespace Functions.Curator.Rawg;
 
+using System.Globalization;
 using Functions.Curator.Enrichment;
 
 public sealed class RawgApiException : Exception, IProviderApiFailure
 {
+    private const string FailedStatusFormat = "RAWG request failed with status {0}";
+
     public RawgApiException(int statusCode, double? retryAfterSeconds, string? providerDetail)
-        : base($"RAWG request failed with status {statusCode}")
+        : base(string.Format(CultureInfo.InvariantCulture, FailedStatusFormat, statusCode))
     {
         StatusCode = statusCode;
         RetryAfterSeconds = retryAfterSeconds;

@@ -7,6 +7,9 @@ using static Functions.Tests.Unit.OpenCriticGameEntryFixtureConstants;
 [Trait("Category", "Unit")]
 public sealed class OpenCriticGameEntryTests
 {
+    private const double NoDataScore = -1;
+    private const double LowestScore = 0;
+
     [Fact]
     public void ToGame_TreatsANegativePercentRecommendedAsNoData_NotAsAPercentage()
     {
@@ -33,7 +36,7 @@ public sealed class OpenCriticGameEntryTests
         {
             Id = Generated.NewOpenCriticGameId(),
             Name = Generated.NewGameTitle(),
-            TopCriticScore = -1,
+            TopCriticScore = NoDataScore,
             PercentRecommended = percentRecommended,
         };
 
@@ -54,8 +57,8 @@ public sealed class OpenCriticGameEntryTests
         {
             Id = Generated.NewOpenCriticGameId(),
             Name = Generated.NewGameTitle(),
-            TopCriticScore = 0,
-            PercentRecommended = 0,
+            TopCriticScore = LowestScore,
+            PercentRecommended = LowestScore,
         };
 
         // Act
@@ -63,8 +66,8 @@ public sealed class OpenCriticGameEntryTests
 
         // Assert
         Assert.NotNull(game);
-        Assert.Equal(0, game.TopCriticScore);
-        Assert.Equal(0, game.PercentRecommended);
+        Assert.Equal(LowestScore, game.TopCriticScore);
+        Assert.Equal(LowestScore, game.PercentRecommended);
     }
 
     [Fact]
@@ -102,7 +105,7 @@ public sealed class OpenCriticGameEntryTests
 
     private static string UnrecommendedEntryBody(double topCriticScore) => JsonSerializer.Serialize(new
     {
-        percentRecommended = -1,
+        percentRecommended = NoDataScore,
         numReviews = Generated.NewPsnRatingCount(),
         topCriticScore,
         tier = Generated.NewOpenCriticTier(),

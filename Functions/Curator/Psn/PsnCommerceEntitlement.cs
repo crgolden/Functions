@@ -4,9 +4,9 @@ using System.Text.Json.Serialization;
 
 public sealed record PsnCommerceEntitlement
 {
-    [JsonPropertyName("id")]
+    [JsonPropertyName(PsnJsonNames.Id)]
     public string? Id { get; init; }
 
-    [JsonPropertyName("drm_def")]
+    [JsonPropertyName(PsnJsonNames.DrmDef)]
     public PsnDrmDefinition? DrmDefinition { get; init; }
 }

@@ -5,10 +5,10 @@ using System.Text.Json.Serialization;
 
 public sealed record PsnCommerceEntitlementsResponse
 {
-    [JsonPropertyName("total_results")]
+    [JsonPropertyName(PsnJsonNames.TotalResults)]
     public int? TotalResults { get; init; }
 
-    [JsonPropertyName("entitlements")]
+    [JsonPropertyName(PsnJsonNames.Entitlements)]
     [AllowNull]
     public IReadOnlyList<PsnCommerceEntitlement> Entitlements { get => field; init => field = value ?? []; } = [];
 }

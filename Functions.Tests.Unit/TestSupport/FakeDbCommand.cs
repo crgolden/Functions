@@ -13,8 +13,6 @@ internal sealed class FakeDbCommand : DbCommand
         Curator.AdvisoryLockHandle.TransactionScopedFunctionName,
     ];
 
-    private static readonly string AdvisoryLockAcquire = Curator.AdvisoryLockHandle.TryAcquireFunctionName;
-
     private static readonly object AdvisoryLockGranted = true;
     private static readonly object AdvisoryLockContended = false;
 
@@ -75,6 +73,10 @@ internal sealed class FakeDbCommand : DbCommand
 
     public static FakeDbCommand WithNonQueryResult(int rowsAffected) => new() { _nonQueryResult = rowsAffected };
 
+    public static FakeDbCommand ThatAffectsOneRow() => WithNonQueryResult(ElementCountConstants.Single);
+
+    public static FakeDbCommand ThatAffectsNoRows() => WithNonQueryResult(ElementCountConstants.None);
+
     public static FakeDbCommand WithScalarResult(object? value) => new() { _scalarResult = value };
 
     public static FakeDbCommand WithReader(DataTable table) => new() { _readerTable = table };
@@ -134,7 +136,7 @@ internal sealed class FakeDbCommand : DbCommand
         Task.FromResult(ExecuteDbDataReader(behavior));
 
     private bool IsAdvisoryLockAcquire() =>
-        ExecutedSql.Contains(AdvisoryLockAcquire, StringComparison.Ordinal);
+        ExecutedSql.Contains(Curator.AdvisoryLockHandle.TryAcquireFunctionName, StringComparison.Ordinal);
 
     private bool IsAdvisoryLockStatement() =>
         AdvisoryLockFunctionNames.Any(functionName => ExecutedSql.Contains(functionName, StringComparison.Ordinal));

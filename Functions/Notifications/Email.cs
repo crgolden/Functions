@@ -2,6 +2,7 @@ namespace Functions.Notifications;
 
 using System.Text;
 using Azure.Messaging.ServiceBus;
+using Functions.Churches;
 using Microsoft.Azure.Functions.Worker;
 using Resend;
 
@@ -16,7 +17,7 @@ public class Email
 
     [Function(nameof(Email))]
     public async Task Run(
-        [ServiceBusTrigger("email", Connection = "ServiceBusConnection", AutoCompleteMessages = false)]
+        [ServiceBusTrigger(ChurchQueueNames.Email, Connection = TriggerSettings.ServiceBusConnection, AutoCompleteMessages = false)]
         ServiceBusReceivedMessage message,
         ServiceBusMessageActions messageActions,
         CancellationToken cancellationToken = default)

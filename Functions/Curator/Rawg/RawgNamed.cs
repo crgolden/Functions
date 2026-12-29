@@ -4,6 +4,6 @@ using System.Text.Json.Serialization;
 
 public sealed record RawgNamed
 {
-    [JsonPropertyName("name")]
+    [JsonPropertyName(RawgJsonNames.Name)]
     public string? Name { get; init; }
 }

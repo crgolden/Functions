@@ -3,6 +3,7 @@ namespace Functions.Tests.Unit;
 using System.Data.Common;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Functions.Curator;
 using Functions.Curator.Library;
 using Functions.Curator.Psn;
 using Functions.Tests.Unit.TestSupport;
@@ -58,7 +59,7 @@ public sealed class EntitlementPullRepositoryTests
     public async Task RecordPullAsync_StampsThePullRowWithTheSourceAndTheNumberOfEntriesCaptured()
     {
         // Arrange
-        var snapshotCount = Random.Shared.Next(2, 5);
+        var snapshotCount = Generated.NewEditionRank() + 1;
         var entitlementIds = NewEntitlementIds(snapshotCount);
         var dataSource = SeededDataSource(snapshotCount: entitlementIds.Count);
         var repository = new EntitlementPullRepository(dataSource);
@@ -75,9 +76,9 @@ public sealed class EntitlementPullRepositoryTests
         var pullCommand = dataSource.ExecutedCommands[0];
         Assert.Contains("INSERT INTO entitlement_pulls", pullCommand.CapturedCommandText, StringComparison.Ordinal);
         Assert.Contains("RETURNING pull_id", pullCommand.CapturedCommandText, StringComparison.Ordinal);
-        Assert.Equal(IngestionService.LiveSource, ParamValue(pullCommand, EntitlementPullRepository.SourceParameter));
-        Assert.Equal(entitlementIds.Count, ParamValue(pullCommand, EntitlementPullRepository.EntryCountParameter));
-        Assert.Equal(IdentitySub, ParamValue(pullCommand, EntitlementPullRepository.IdentitySubParameter));
+        Assert.Equal(IngestionService.LiveSource, ParamValue(pullCommand, CuratorSqlParameters.Source));
+        Assert.Equal(entitlementIds.Count, ParamValue(pullCommand, CuratorSqlParameters.EntryCount));
+        Assert.Equal(IdentitySub, ParamValue(pullCommand, CuratorSqlParameters.IdentitySub));
     }
 
     [Fact]
@@ -99,7 +100,7 @@ public sealed class EntitlementPullRepositoryTests
         Assert.Equal(OneConnection, dataSource.ConnectionsCreated);
         var pullCommand = Assert.Single(dataSource.ExecutedCommands);
         Assert.Contains("INSERT INTO entitlement_pulls", pullCommand.CapturedCommandText, StringComparison.Ordinal);
-        Assert.Equal(0, ParamValue(pullCommand, EntitlementPullRepository.EntryCountParameter));
+        Assert.Equal(ElementCountConstants.None, ParamValue(pullCommand, CuratorSqlParameters.EntryCount));
     }
 
     [Fact]
@@ -255,7 +256,7 @@ public sealed class EntitlementPullRepositoryTests
 
         // Assert
         var command = dataSource.ExecutedCommands[1];
-        Assert.Equal(PullId, ParamValue(command, EntitlementPullRepository.PullIdParameter));
+        Assert.Equal(PullId, ParamValue(command, CuratorSqlParameters.PullId));
         var row = Assert.Single(BatchRows(command));
         Assert.Equal(entitlementId, row.GetProperty(EntitlementSnapshotColumns.EntitlementId).GetString());
         Assert.Equal(conceptId, row.GetProperty(EntitlementSnapshotColumns.ConceptId).GetString());
@@ -326,7 +327,7 @@ public sealed class EntitlementPullRepositoryTests
     public async Task RecordPullAsync_WritesThePullRowAndEverySnapshotInOneCommittedTransaction()
     {
         // Arrange
-        var snapshotCount = Random.Shared.Next(2, 5);
+        var snapshotCount = Generated.NewEditionRank() + 1;
         var entitlementIds = NewEntitlementIds(snapshotCount);
         var dataSource = SeededDataSource(snapshotCount: entitlementIds.Count);
         var repository = new EntitlementPullRepository(dataSource);
@@ -370,7 +371,7 @@ public sealed class EntitlementPullRepositoryTests
 
     private static IReadOnlyList<JsonElement> BatchRows(DbCommand command)
     {
-        var batch = Assert.IsType<string>(ParamValue(command, EntitlementPullRepository.BatchParameter));
+        var batch = Assert.IsType<string>(ParamValue(command, CuratorSqlParameters.Batch));
         return [.. JsonElement.Parse(batch).EnumerateArray()];
     }
 

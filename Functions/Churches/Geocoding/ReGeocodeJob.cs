@@ -12,6 +12,34 @@ public sealed class ReGeocodeJob
     internal const string UpdatedResult = "updated";
     internal const string StillMissingResult = "still_missing";
     internal const string NotPersistedResult = "not_persisted";
+    internal const string Route = "re-geocode";
+    internal const string MaxQueryParameter = "max";
+    internal const int DefaultMax = 1000;
+
+    private const string ZeroCoordinateChurchesSql = """
+        SELECT TOP (@Max) [Id], [Street], [City], [State], [Zip]
+        FROM [dbo].[Churches]
+        WHERE [Latitude] = 0 AND [Longitude] = 0 AND [IsActive] = 1
+          AND [Street] NOT LIKE 'PO BOX%' AND [Street] NOT LIKE 'P O BOX%'
+          AND [Street] NOT LIKE 'P.O. BOX%' AND [Street] NOT LIKE 'P.O BOX%'
+        ORDER BY NEWID()
+        """;
+
+    private const string ZeroCoordinateCampusesSql = """
+        SELECT TOP (@Max) cm.[Id], cm.[Street], cm.[City], cm.[State], cm.[Zip]
+        FROM [dbo].[Campuses] cm
+        INNER JOIN [dbo].[Churches] ch ON ch.[Id] = cm.[ChurchId]
+        WHERE cm.[Latitude] = 0 AND cm.[Longitude] = 0 AND ch.[IsActive] = 1
+          AND cm.[Street] NOT LIKE 'PO BOX%' AND cm.[Street] NOT LIKE 'P O BOX%'
+          AND cm.[Street] NOT LIKE 'P.O. BOX%' AND cm.[Street] NOT LIKE 'P.O BOX%'
+        ORDER BY NEWID()
+        """;
+
+    private const int IdColumn = 0;
+    private const int StreetColumn = 1;
+    private const int CityColumn = 2;
+    private const int StateColumn = 3;
+    private const int ZipColumn = 4;
 
     private readonly CensusGeocoder _geocoder;
     private readonly ChurchWriter _churchWriter;
@@ -32,10 +60,10 @@ public sealed class ReGeocodeJob
 
     [Function(nameof(ReGeocodeJob))]
     public async Task<HttpResponseData> Run(
-        [HttpTrigger(AuthorizationLevel.Admin, "post", Route = "re-geocode")] HttpRequestData req,
+        [HttpTrigger(AuthorizationLevel.Admin, TriggerSettings.PostMethod, Route = Route)] HttpRequestData req,
         CancellationToken cancellationToken = default)
     {
-        var max = int.TryParse(req.Query["max"], out var parsed) && parsed > 0 ? parsed : 1000;
+        var max = int.TryParse(req.Query[MaxQueryParameter], out var parsed) && parsed > 0 ? parsed : DefaultMax;
         var candidates = await LoadZeroCoordChurchesAsync(max, cancellationToken);
         var churches = await ReGeocodeAsync(candidates, _churchWriter.UpdateCoordinatesAsync, cancellationToken);
         _telemetry.ReGeocoded(churches.Updated, UpdatedResult);
@@ -70,14 +98,7 @@ public sealed class ReGeocodeJob
         }
 
         await using var cmd = _dbConnection.CreateCommand();
-        cmd.CommandText = """
-            SELECT TOP (@Max) [Id], [Street], [City], [State], [Zip]
-            FROM [dbo].[Churches]
-            WHERE [Latitude] = 0 AND [Longitude] = 0 AND [IsActive] = 1
-              AND [Street] NOT LIKE 'PO BOX%' AND [Street] NOT LIKE 'P O BOX%'
-              AND [Street] NOT LIKE 'P.O. BOX%' AND [Street] NOT LIKE 'P.O BOX%'
-            ORDER BY NEWID()
-            """;
+        cmd.CommandText = ZeroCoordinateChurchesSql;
         var p = cmd.CreateParameter();
         p.ParameterName = ChurchSqlParameters.Max;
         p.Value = max;
@@ -87,12 +108,7 @@ public sealed class ReGeocodeJob
         var list = new List<ChurchLocation>();
         while (await reader.ReadAsync(ct))
         {
-            list.Add(new ChurchLocation(
-                (Guid)reader[0],
-                reader[1] is DBNull ? null : (string)reader[1],
-                reader[2] is DBNull ? null : (string)reader[2],
-                reader[3] is DBNull ? null : (string)reader[3],
-                reader[4] is DBNull ? null : (string)reader[4]));
+            list.Add(ReadLocation(reader));
         }
 
         return list;
@@ -106,15 +122,7 @@ public sealed class ReGeocodeJob
         }
 
         await using var cmd = _dbConnection.CreateCommand();
-        cmd.CommandText = """
-            SELECT TOP (@Max) cm.[Id], cm.[Street], cm.[City], cm.[State], cm.[Zip]
-            FROM [dbo].[Campuses] cm
-            INNER JOIN [dbo].[Churches] ch ON ch.[Id] = cm.[ChurchId]
-            WHERE cm.[Latitude] = 0 AND cm.[Longitude] = 0 AND ch.[IsActive] = 1
-              AND cm.[Street] NOT LIKE 'PO BOX%' AND cm.[Street] NOT LIKE 'P O BOX%'
-              AND cm.[Street] NOT LIKE 'P.O. BOX%' AND cm.[Street] NOT LIKE 'P.O BOX%'
-            ORDER BY NEWID()
-            """;
+        cmd.CommandText = ZeroCoordinateCampusesSql;
         var p = cmd.CreateParameter();
         p.ParameterName = ChurchSqlParameters.Max;
         p.Value = max;
@@ -124,16 +132,19 @@ public sealed class ReGeocodeJob
         var list = new List<ChurchLocation>();
         while (await reader.ReadAsync(ct))
         {
-            list.Add(new ChurchLocation(
-                (Guid)reader[0],
-                reader[1] is DBNull ? null : (string)reader[1],
-                reader[2] is DBNull ? null : (string)reader[2],
-                reader[3] is DBNull ? null : (string)reader[3],
-                reader[4] is DBNull ? null : (string)reader[4]));
+            list.Add(ReadLocation(reader));
         }
 
         return list;
     }
+
+    private static ChurchLocation ReadLocation(DbDataReader reader) =>
+        new(
+            (Guid)reader[IdColumn],
+            reader[StreetColumn] as string,
+            reader[CityColumn] as string,
+            reader[StateColumn] as string,
+            reader[ZipColumn] as string);
 
     private async Task<ReGeocodeTally> ReGeocodeAsync(
         IReadOnlyList<ChurchLocation> candidates,

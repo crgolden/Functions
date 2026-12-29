@@ -5,19 +5,19 @@ using System.Text.Json.Serialization;
 
 public sealed record OpenCriticGameEntry
 {
-    [JsonPropertyName("id")]
+    [JsonPropertyName(OpenCriticJsonNames.Id)]
     public int? Id { get; init; }
 
-    [JsonPropertyName("name")]
+    [JsonPropertyName(OpenCriticJsonNames.Name)]
     public string? Name { get; init; }
 
-    [JsonPropertyName("topCriticScore")]
+    [JsonPropertyName(OpenCriticJsonNames.TopCriticScore)]
     public double? TopCriticScore { get; init; }
 
-    [JsonPropertyName("tier")]
+    [JsonPropertyName(OpenCriticJsonNames.Tier)]
     public string? Tier { get; init; }
 
-    [JsonPropertyName("percentRecommended")]
+    [JsonPropertyName(OpenCriticJsonNames.PercentRecommended)]
     public double? PercentRecommended { get; init; }
 
     [JsonExtensionData]

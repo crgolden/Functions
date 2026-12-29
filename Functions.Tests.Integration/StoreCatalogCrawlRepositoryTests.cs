@@ -73,7 +73,7 @@ public sealed class StoreCatalogCrawlRepositoryTests : IAsyncLifetime
             .AdmitAsync([FullGame(title, cover, titleId)], Token);
 
         var gameId = await TrackAsync(title, titleId);
-        Assert.Equal(1, created);
+        Assert.Equal(ElementCountConstants.Single, created);
         Assert.Equal(ContentKinds.Game, await _database.ScalarAsync<string>(ContentKindSql, Token, gameId));
         Assert.Equal(cover.OriginalString, await _database.ScalarAsync<string>(CoverSql, Token, gameId));
     }
@@ -90,9 +90,9 @@ public sealed class StoreCatalogCrawlRepositoryTests : IAsyncLifetime
         var second = await repository.AdmitAsync([product], Token);
 
         await TrackAsync(title, titleId);
-        Assert.Equal(1, first);
-        Assert.Equal(0, second);
-        Assert.Equal(1L, await _database.ScalarAsync<long>(GameCountByNormalizedTitleSql, Token, NormalizedTitle(title)));
+        Assert.Equal(ElementCountConstants.Single, first);
+        Assert.Equal(ElementCountConstants.None, second);
+        Assert.Equal(ElementCountConstants.Single, await _database.ScalarAsync<long>(GameCountByNormalizedTitleSql, Token, NormalizedTitle(title)));
     }
 
     [Fact]
@@ -105,7 +105,7 @@ public sealed class StoreCatalogCrawlRepositoryTests : IAsyncLifetime
         await new StoreCatalogCrawlRepository(_database.DataSource).AdmitAsync([product], Token);
 
         var gameId = await TrackAsync(title, titleId);
-        Assert.Equal(1L, await _database.ScalarAsync<long>(EnrichmentCountSql, Token, gameId));
+        Assert.Equal(ElementCountConstants.Single, await _database.ScalarAsync<long>(EnrichmentCountSql, Token, gameId));
         Assert.Equal(product.Id, await _database.ScalarAsync<string>(CacheProductIdSql, Token, titleId));
         Assert.Equal(gameId, await _database.ScalarAsync<Guid>(CacheGameIdSql, Token, titleId));
     }
@@ -121,8 +121,8 @@ public sealed class StoreCatalogCrawlRepositoryTests : IAsyncLifetime
         var created = await new StoreCatalogCrawlRepository(_database.DataSource)
             .AdmitAsync([FullGame(title, Generated.NewCoverImageUri(), titleId)], Token);
 
-        Assert.Equal(0, created);
-        Assert.Equal(1L, await _database.ScalarAsync<long>(GameCountByNormalizedTitleSql, Token, NormalizedTitle(title)));
+        Assert.Equal(ElementCountConstants.None, created);
+        Assert.Equal(ElementCountConstants.Single, await _database.ScalarAsync<long>(GameCountByNormalizedTitleSql, Token, NormalizedTitle(title)));
         Assert.Equal(existing, await _database.ScalarAsync<Guid>(CacheGameIdSql, Token, titleId));
     }
 

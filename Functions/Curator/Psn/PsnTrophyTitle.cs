@@ -4,13 +4,13 @@ using System.Text.Json.Serialization;
 
 public sealed record PsnTrophyTitle
 {
-    [JsonPropertyName("npCommunicationId")]
+    [JsonPropertyName(PsnJsonNames.NpCommunicationId)]
     public string? NpCommunicationId { get; init; }
 
-    [JsonPropertyName("trophyTitleName")]
+    [JsonPropertyName(PsnJsonNames.TrophyTitleName)]
     public string? TrophyTitleName { get; init; }
 
-    [JsonPropertyName("progress")]
+    [JsonPropertyName(PsnJsonNames.Progress)]
     [JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)]
     public int? Progress { get; init; }
 }

@@ -80,7 +80,7 @@ public sealed class ContributionProcessorTests
         // Assert
         var insert = Assert.Single(connection.ExecutedCommands);
         Assert.Contains("INSERT INTO [dbo].[UserCorrections]", insert.CommandText, StringComparison.Ordinal);
-        Assert.Equal(correctedOldValue, insert.Parameters[ContributionProcessor.OldValueParameter].Value);
+        Assert.Equal(correctedOldValue, insert.Parameters[ChurchSqlParameters.OldValue].Value);
         Assert.Equal(contributorId, insert.Parameters[ChurchSqlParameters.UserId].Value);
         actions.Verify(a => a.CompleteMessageAsync(message, It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -137,7 +137,7 @@ public sealed class ContributionProcessorTests
         // Assert
         Assert.Equal(ConnectionState.Open, connection.State);
         var insert = Assert.Single(connection.ExecutedCommands);
-        Assert.Equal(DBNull.Value, insert.Parameters[ContributionProcessor.OldValueParameter].Value);
+        Assert.Equal(DBNull.Value, insert.Parameters[ChurchSqlParameters.OldValue].Value);
         actions.Verify(a => a.CompleteMessageAsync(message, It.IsAny<CancellationToken>()), Times.Once);
     }
 }

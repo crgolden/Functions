@@ -22,7 +22,7 @@ public sealed class EnrichmentOrchestrationServiceTests
     private static readonly JsonSerializerOptions RawgWireFormat =
         new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
 
-    public static TheoryData<int> EveryUtcHour() => [.. Enumerable.Range(0, (int)TimeSpan.FromDays(1).TotalHours)];
+    public static TheoryData<int> EveryUtcHour() => [.. Enumerable.Range(0, TimeSpan.HoursPerDay)];
 
     [Fact]
     public async Task EnrichGameAsync_WhenPsnAndRawgBothProvidePublisher_PsnPublisherWins()
@@ -234,13 +234,12 @@ public sealed class EnrichmentOrchestrationServiceTests
     {
         // Arrange
         var releaseDate = NewReleaseDate();
-        var releaseHour = Random.Shared.Next(1, 24);
-        var releaseTimestamp = new DateTimeOffset(releaseDate.Year, releaseDate.Month, releaseDate.Day, releaseHour, 0, 0, TimeSpan.Zero);
+        var releaseTimestamp = new DateTimeOffset(releaseDate.ToDateTime(NewTimeOfDay()), TimeSpan.Zero);
         var gameTitle = NewGameTitle();
         var titleId = Generated.NewTitleId(TitlePlatform.Ps4TitleIdPrefix);
         var dataSource = new FakeDbDataSource();
         dataSource.Enqueue(EmptyReader());
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         dataSource.Enqueue(EmptyReader());
         var concept = new TitleConcept
         {
@@ -269,13 +268,13 @@ public sealed class EnrichmentOrchestrationServiceTests
         var titleId = Generated.NewTitleId(TitlePlatform.Ps4TitleIdPrefix);
         var dataSource = new FakeDbDataSource();
         dataSource.Enqueue(EmptyReader());
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         dataSource.Enqueue(EmptyReader());
         var concept = new TitleConcept
         {
             ConceptId = NewConceptId(),
             ReleaseDate = new DateTimeOffset(
-                releaseDate.ToDateTime(new TimeOnly(utcHour, 0)),
+                releaseDate.ToDateTime(TimeOnly.FromTimeSpan(TimeSpan.FromHours(utcHour))),
                 TimeSpan.Zero),
         };
         var (service, credentials) = NewService(dataSource, catalogClient: new FakeCatalogClient(concept));
@@ -314,7 +313,7 @@ public sealed class EnrichmentOrchestrationServiceTests
         var titleId = Generated.NewTitleId(TitlePlatform.Ps4TitleIdPrefix);
         var dataSource = new FakeDbDataSource();
         dataSource.Enqueue(PsnCatalogCacheRow(new PsnCatalogCache { IncludeConceptFetchedAt = false }));
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         dataSource.Enqueue(EmptyReader());
         var catalogClient = new FakeCatalogClient(
             new TitleConcept { ConceptId = NewConceptId(), StarRating = freshStarRating, Publisher = freshPublisherName });
@@ -325,7 +324,7 @@ public sealed class EnrichmentOrchestrationServiceTests
             gameTitle, titleId, EmptyPriorities(), NoTierRules, credentials, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(1, catalogClient.CallCount);
+        Assert.Equal(ElementCountConstants.Single, catalogClient.CallCount);
         Assert.Equal(freshStarRating, result.PsnRating);
     }
 
@@ -351,7 +350,7 @@ public sealed class EnrichmentOrchestrationServiceTests
             gameTitle, titleId, EmptyPriorities(), NoTierRules, credentials, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(0, catalogClient.CallCount);
+        Assert.Equal(ElementCountConstants.None, catalogClient.CallCount);
         Assert.Equal(cachedStarRating, result.PsnRating);
     }
 
@@ -510,7 +509,7 @@ public sealed class EnrichmentOrchestrationServiceTests
         var gameTitle = NewGameTitle();
         var dataSource = new FakeDbDataSource();
         dataSource.Enqueue(EmptyReader());
-        var overshootSeconds = Random.Shared.Next(1, 100_000);
+        var overshootSeconds = NewCount();
         var beyondTheCap = RateLimitBackoff.MaxRetrySeconds + overshootSeconds;
         var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
         response.Headers.Add(
@@ -571,7 +570,7 @@ public sealed class EnrichmentOrchestrationServiceTests
     {
         // Arrange
         var defaultRetryWholeSeconds = (int)RateLimitBackoff.DefaultRetrySeconds;
-        var previous = Random.Shared.Next(1, defaultRetryWholeSeconds);
+        var previous = Random.Shared.Next(defaultRetryWholeSeconds - 1) + 1;
 
         // Act
         var next = RateLimitBackoff.Next(previous);
@@ -585,7 +584,7 @@ public sealed class EnrichmentOrchestrationServiceTests
     {
         // Arrange
         var defaultRetryWholeSeconds = (int)RateLimitBackoff.DefaultRetrySeconds;
-        var distanceBelowTheCap = Random.Shared.Next(1, defaultRetryWholeSeconds);
+        var distanceBelowTheCap = Random.Shared.Next(defaultRetryWholeSeconds - 1) + 1;
         var previousThatDoublesPastTheCap = RateLimitBackoff.MaxRetrySeconds - distanceBelowTheCap;
 
         // Act
@@ -748,8 +747,8 @@ public sealed class EnrichmentOrchestrationServiceTests
         var secondKey = NewRapidApiKey();
         var handler = StubHttpMessageHandler.Sequence(
             new HttpResponseMessage(HttpStatusCode.Forbidden),
-            Json(HttpStatusCode.OK, JsonResponse.EmptyArray),
-            Json(HttpStatusCode.OK, JsonResponse.EmptyArray));
+            Json(HttpStatusCode.OK, JsonSyntaxFixtureConstants.EmptyArray),
+            Json(HttpStatusCode.OK, JsonSyntaxFixtureConstants.EmptyArray));
         var (service, _) = NewService(new FakeDbDataSource(), openCriticClient: NewOpenCriticClient(handler));
         var credentials = OpenCriticKeys(NewRapidApiKey(), secondKey);
 
@@ -761,7 +760,7 @@ public sealed class EnrichmentOrchestrationServiceTests
         Assert.Null(exception);
         Assert.False(service.OpencriticTopupIncomplete);
         Assert.All(
-            handler.Requests.Skip(1),
+            handler.Requests.ToArray()[1..],
             request => Assert.Equal(secondKey, Assert.Single(request.Headers.GetValues(OpenCriticClient.RapidApiKeyHeader))));
     }
 
@@ -788,7 +787,7 @@ public sealed class EnrichmentOrchestrationServiceTests
         // Arrange
         var gameTitle = NewGameTitle();
         var dataSource = new FakeDbDataSource();
-        var handler = StubHttpMessageHandler.Always(() => Json(HttpStatusCode.OK, JsonResponse.EmptyArray));
+        var handler = StubHttpMessageHandler.Always(() => Json(HttpStatusCode.OK, JsonSyntaxFixtureConstants.EmptyArray));
         var (service, credentials) = NewService(dataSource, openCriticClient: NewOpenCriticClient(handler));
 
         // Act
@@ -808,7 +807,7 @@ public sealed class EnrichmentOrchestrationServiceTests
         var tier = NewOpenCriticTier();
         var percentRecommended = NewPercentRecommended();
         var dataSource = new FakeDbDataSource();
-        dataSource.Enqueue(RawgCacheRow(JsonResponse.EmptyObject));
+        dataSource.Enqueue(RawgCacheRow(JsonSyntaxFixtureConstants.EmptyObject));
         dataSource.Enqueue(OpenCriticCacheRow(gameTitle, topCriticScore, tier, percentRecommended));
         var handler = StubHttpMessageHandler.Throws(NotCalled());
         var (service, credentials) = NewService(
@@ -832,7 +831,7 @@ public sealed class EnrichmentOrchestrationServiceTests
         var firstGameTitle = NewGameTitle();
         var secondGameTitle = NewGameTitle();
         var dataSource = new FakeDbDataSource();
-        var handler = StubHttpMessageHandler.Always(() => Json(HttpStatusCode.OK, JsonResponse.EmptyArray));
+        var handler = StubHttpMessageHandler.Always(() => Json(HttpStatusCode.OK, JsonSyntaxFixtureConstants.EmptyArray));
         var (service, credentials) = NewService(dataSource, openCriticClient: NewOpenCriticClient(handler));
         await service.EnrichGameAsync(
             firstGameTitle, null, EmptyPriorities(), NoTierRules, credentials, cancellationToken: TestContext.Current.CancellationToken);
@@ -855,7 +854,7 @@ public sealed class EnrichmentOrchestrationServiceTests
         var tier = NewOpenCriticTier();
         var percentRecommended = NewPercentRecommended();
         var dataSource = new FakeDbDataSource();
-        dataSource.Enqueue(RawgCacheRow(JsonResponse.EmptyObject));
+        dataSource.Enqueue(RawgCacheRow(JsonSyntaxFixtureConstants.EmptyObject));
         dataSource.Enqueue(OpenCriticCacheRow(gameTitle, topCriticScore, tier, percentRecommended));
         var (service, credentials) = NewService(dataSource, rawgClient: NewRawgClient(StubHttpMessageHandler.Throws(NotCalled())));
 
@@ -949,7 +948,7 @@ public sealed class EnrichmentOrchestrationServiceTests
         // Arrange
         var gameTitle = NewGameTitle();
         var dataSource = new FakeDbDataSource();
-        dataSource.Enqueue(RawgCacheRow(RawgDetail(new RawgGameDetail { Metacritic = 0 })));
+        dataSource.Enqueue(RawgCacheRow(RawgDetail(new RawgGameDetail { Metacritic = ElementCountConstants.None })));
         dataSource.Enqueue(EmptyReader());
         var (service, credentials) = NewService(dataSource, rawgClient: NewRawgClient(StubHttpMessageHandler.Throws(NotCalled())));
 
@@ -1052,7 +1051,7 @@ public sealed class EnrichmentOrchestrationServiceTests
         var tier = NewOpenCriticTier();
         var percentRecommended = NewPercentRecommended();
         var dataSource = new FakeDbDataSource();
-        dataSource.Enqueue(RawgCacheRow(JsonResponse.EmptyObject));
+        dataSource.Enqueue(RawgCacheRow(JsonSyntaxFixtureConstants.EmptyObject));
         dataSource.Enqueue(OpenCriticCacheRow(gameTitle, topCriticScore, tier, percentRecommended));
         var (service, credentials) = NewService(dataSource, rawgClient: NewRawgClient(StubHttpMessageHandler.Throws(NotCalled())));
 
@@ -1112,7 +1111,7 @@ public sealed class EnrichmentOrchestrationServiceTests
         var tier = NewOpenCriticTier();
         var percentRecommended = NewPercentRecommended();
         var dataSource = new FakeDbDataSource();
-        dataSource.Enqueue(RawgCacheRow(JsonResponse.EmptyObject));
+        dataSource.Enqueue(RawgCacheRow(JsonSyntaxFixtureConstants.EmptyObject));
         dataSource.Enqueue(OpenCriticCacheRow(gameTitle, topCriticScore, tier, percentRecommended));
         var (service, credentials) = NewService(dataSource, rawgClient: NewRawgClient(StubHttpMessageHandler.Throws(NotCalled())));
 
@@ -1132,7 +1131,7 @@ public sealed class EnrichmentOrchestrationServiceTests
         // Arrange
         var gameTitle = NewGameTitle();
         var dataSource = new FakeDbDataSource();
-        dataSource.Enqueue(RawgCacheRow(JsonResponse.EmptyObject));
+        dataSource.Enqueue(RawgCacheRow(JsonSyntaxFixtureConstants.EmptyObject));
         dataSource.Enqueue(EmptyReader());
         var (service, credentials) = NewService(dataSource, rawgClient: NewRawgClient(StubHttpMessageHandler.Throws(NotCalled())));
 
@@ -1191,8 +1190,8 @@ public sealed class EnrichmentOrchestrationServiceTests
         // Arrange
         var primaryGenreName = NewGenre();
         var secondaryGenreName = NewGenre();
-        var primaryGenrePriority = Random.Shared.Next(1, 5);
-        var genrePriorityGap = Random.Shared.Next(1, 5);
+        var primaryGenrePriority = NewGenrePriorityRank();
+        var genrePriorityGap = NewPositiveRankGap();
         var secondaryGenrePriority = primaryGenrePriority + genrePriorityGap;
         var gameTitle = NewGameTitle();
         var titleId = Generated.NewTitleId(TitlePlatform.Ps4TitleIdPrefix);
@@ -1231,7 +1230,7 @@ public sealed class EnrichmentOrchestrationServiceTests
             gameTitle, null, EmptyPriorities(), NoTierRules, credentials, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(0, catalogClient.CallCount);
+        Assert.Equal(ElementCountConstants.None, catalogClient.CallCount);
         Assert.Null(result.PsnRating);
         Assert.False(result.PsnEnriched);
     }
@@ -1275,7 +1274,7 @@ public sealed class EnrichmentOrchestrationServiceTests
 
         // Assert
         Assert.True(result.PsnEnriched);
-        Assert.Equal(0, catalogClient.CallCount);
+        Assert.Equal(ElementCountConstants.None, catalogClient.CallCount);
     }
 
     [Fact]
@@ -1314,7 +1313,7 @@ public sealed class EnrichmentOrchestrationServiceTests
             ConceptFetchedAt = DateTimeOffset.UtcNow,
             IncludeConceptId = false,
         }));
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         dataSource.Enqueue(EmptyReader());
         var catalogClient = new FakeCatalogClient(new TitleConcept { ConceptId = NewConceptId(), StarRating = freshStarRating });
         var (service, credentials) = NewService(dataSource, catalogClient: catalogClient);
@@ -1324,7 +1323,7 @@ public sealed class EnrichmentOrchestrationServiceTests
             gameTitle, titleId, EmptyPriorities(), NoTierRules, credentials, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(1, catalogClient.CallCount);
+        Assert.Equal(ElementCountConstants.Single, catalogClient.CallCount);
         Assert.Equal(freshStarRating, result.PsnRating);
     }
 
@@ -1348,7 +1347,7 @@ public sealed class EnrichmentOrchestrationServiceTests
             gameTitle, titleId, EmptyPriorities(), NoTierRules, credentials, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(1, catalogClient.CallCount);
+        Assert.Equal(ElementCountConstants.Single, catalogClient.CallCount);
         Assert.False(
             result.PsnEnriched,
             "psn_enriched is the retry gate, so a cached row that resolved nothing must not flip it.");
@@ -1635,7 +1634,7 @@ public sealed class EnrichmentOrchestrationServiceTests
 
     private static StubHttpMessageHandler ServerErrorOnAttempt(int serverErrorAttempt)
     {
-        var attempts = 0;
+        var attempts = ElementCountConstants.None;
         return StubHttpMessageHandler.Responds(() =>
         {
             attempts++;
@@ -1666,7 +1665,7 @@ public sealed class EnrichmentOrchestrationServiceTests
                 TopCriticScore = NewOpenCriticScore(),
                 Tier = NewOpenCriticTier(),
             }));
-        var remainingRequestsBelowTheFloor = Random.Shared.Next(0, OpenCriticClient.MinimumRemainingRequests);
+        var remainingRequestsBelowTheFloor = Random.Shared.Next(OpenCriticClient.MinimumRemainingRequests);
         var response = Json(HttpStatusCode.OK, $"[{string.Join(',', entries)}]");
         response.Headers.Add(
             OpenCriticClient.RemainingRequestsHeader, remainingRequestsBelowTheFloor.ToString(CultureInfo.InvariantCulture));

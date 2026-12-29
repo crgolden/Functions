@@ -27,7 +27,7 @@ public sealed class EnrichmentRunWorker
 
     [Function(nameof(EnrichmentRunWorker))]
     public Task Run(
-        [ServiceBusTrigger(EnrichmentQueue, Connection = "ServiceBusConnection", AutoCompleteMessages = false)]
+        [ServiceBusTrigger(EnrichmentQueue, Connection = TriggerSettings.ServiceBusConnection, AutoCompleteMessages = false)]
         ServiceBusReceivedMessage message,
         ServiceBusMessageActions messageActions,
         CancellationToken cancellationToken = default) =>

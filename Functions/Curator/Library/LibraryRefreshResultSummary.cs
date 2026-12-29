@@ -4,18 +4,18 @@ using System.Text.Json.Serialization;
 
 public sealed record LibraryRefreshResultSummary
 {
-    [JsonPropertyName("rawg_enriched_titles")]
+    [JsonPropertyName(LibraryJsonNames.RawgEnrichedTitles)]
     public IReadOnlyList<string> RawgEnrichedTitles { get; init; } = [];
 
-    [JsonPropertyName("opencritic_enriched_titles")]
+    [JsonPropertyName(LibraryJsonNames.OpencriticEnrichedTitles)]
     public IReadOnlyList<string> OpenCriticEnrichedTitles { get; init; } = [];
 
-    [JsonPropertyName("opencritic_topup_incomplete")]
+    [JsonPropertyName(LibraryJsonNames.OpencriticTopupIncomplete)]
     public bool OpenCriticTopupIncomplete { get; init; }
 
-    [JsonPropertyName("rejected_providers")]
+    [JsonPropertyName(LibraryJsonNames.RejectedProviders)]
     public IReadOnlyList<string> RejectedProviders { get; init; } = [];
 
-    [JsonPropertyName("unavailable_providers")]
+    [JsonPropertyName(LibraryJsonNames.UnavailableProviders)]
     public IReadOnlyList<string> UnavailableProviders { get; init; } = [];
 }

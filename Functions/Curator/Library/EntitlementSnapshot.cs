@@ -32,5 +32,5 @@ public sealed record EntitlementSnapshot(string EntitlementId)
 
     public IReadOnlyList<string> PlatformIds { get; init; } = [];
 
-    public string Raw { get; init; } = "{}";
+    public string Raw { get; init; } = JsonText.EmptyObject;
 }

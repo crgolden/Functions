@@ -4,16 +4,16 @@ using System.Text.Json.Serialization;
 
 public sealed record PsnGameMeta
 {
-    [JsonPropertyName("name")]
+    [JsonPropertyName(PsnJsonNames.Name)]
     public string? Name { get; init; }
 
-    [JsonPropertyName("packageType")]
+    [JsonPropertyName(PsnJsonNames.PackageType)]
     public string? PackageType { get; init; }
 
-    [JsonPropertyName("type")]
+    [JsonPropertyName(PsnJsonNames.Type)]
     public string? Type { get; init; }
 
-    [JsonPropertyName("iconUrl")]
+    [JsonPropertyName(PsnJsonNames.IconUrl)]
     [JsonConverter(typeof(AbsoluteUriConverter))]
     public Uri? IconUrl { get; init; }
 }

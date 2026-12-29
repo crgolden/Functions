@@ -1,6 +1,7 @@
 namespace Functions.Tests.Unit;
 
 using Functions.Curator.Psn;
+using Functions.Tests.Unit.TestSupport;
 using Microsoft.Extensions.Time.Testing;
 using Moq;
 using StackExchange.Redis;
@@ -10,7 +11,6 @@ public sealed class RedisPsnRateLimiterTests
 {
     private static readonly DateTimeOffset Now = DateTimeOffset.FromUnixTimeSeconds(1_700_000_000);
     private static readonly double NowUnixSeconds = Now.ToUnixTimeMilliseconds() / (double)TimeSpan.MillisecondsPerSecond;
-    private static readonly RedisKey Key = RedisPsnRateLimiter.DefaultKey;
 
     private static readonly int MaxRequests = Generated.NewRateLimitMaxRequests();
 
@@ -35,7 +35,7 @@ public sealed class RedisPsnRateLimiterTests
         // Arrange
         var seconds = NowUnixSeconds;
         StubTrim(seconds - WindowSeconds);
-        StubLength(0);
+        StubLength(ElementCountConstants.None);
         var score = double.NaN;
         StubAdd(s => score = s);
         StubExpire();
@@ -46,7 +46,7 @@ public sealed class RedisPsnRateLimiterTests
         // Assert
         Assert.Equal(seconds, score);
         _databaseMock.Verify(
-            d => d.KeyExpireAsync(Key, TimeSpan.FromSeconds(WindowSeconds + RedisPsnRateLimiter.TtlMarginSeconds), ExpireWhen.Always, CommandFlags.None),
+            d => d.KeyExpireAsync(RedisPsnRateLimiter.DefaultKey, TimeSpan.FromSeconds(WindowSeconds + RedisPsnRateLimiter.TtlMarginSeconds), ExpireWhen.Always, CommandFlags.None),
             Times.Once);
     }
 
@@ -116,7 +116,7 @@ public sealed class RedisPsnRateLimiterTests
         StubTrim(NowUnixSeconds - WindowSeconds);
         StubLength(MaxRequests);
         _databaseMock
-            .Setup(d => d.SortedSetRangeByRankWithScoresAsync(Key, 0, 0, Order.Ascending, CommandFlags.None))
+            .Setup(d => d.SortedSetRangeByRankWithScoresAsync(RedisPsnRateLimiter.DefaultKey, RedisFixtureConstants.FirstRank, RedisFixtureConstants.FirstRank, Order.Ascending, CommandFlags.None))
             .ReturnsAsync([]);
         StubAdd();
         StubExpire();
@@ -134,24 +134,24 @@ public sealed class RedisPsnRateLimiterTests
 
     private void StubTrim(double windowStart) =>
         _databaseMock
-            .Setup(d => d.SortedSetRemoveRangeByScoreAsync(Key, 0, windowStart, Exclude.None, CommandFlags.None))
-            .ReturnsAsync(0);
+            .Setup(d => d.SortedSetRemoveRangeByScoreAsync(RedisPsnRateLimiter.DefaultKey, RedisFixtureConstants.LowestScore, windowStart, Exclude.None, CommandFlags.None))
+            .ReturnsAsync(RedisFixtureConstants.NothingRemoved);
 
     private void StubLength(long count) =>
         _databaseMock
             .Setup(d => d.SortedSetLengthAsync(
-                Key, double.NegativeInfinity, double.PositiveInfinity, Exclude.None, CommandFlags.None))
+                RedisPsnRateLimiter.DefaultKey, double.NegativeInfinity, double.PositiveInfinity, Exclude.None, CommandFlags.None))
             .ReturnsAsync(count);
 
     private void StubOldest(double score) =>
         _databaseMock
-            .Setup(d => d.SortedSetRangeByRankWithScoresAsync(Key, 0, 0, Order.Ascending, CommandFlags.None))
+            .Setup(d => d.SortedSetRangeByRankWithScoresAsync(RedisPsnRateLimiter.DefaultKey, RedisFixtureConstants.FirstRank, RedisFixtureConstants.FirstRank, Order.Ascending, CommandFlags.None))
             .ReturnsAsync([new SortedSetEntry(Generated.NewToken(), score)]);
 
     private void StubAdd(Action<double>? onScore = null) =>
         _databaseMock
             .Setup(d => d.SortedSetAddAsync(
-                Key, It.IsAny<RedisValue>(), It.IsAny<double>(), SortedSetWhen.Always, CommandFlags.None))
+                RedisPsnRateLimiter.DefaultKey, It.IsAny<RedisValue>(), It.IsAny<double>(), SortedSetWhen.Always, CommandFlags.None))
             .Callback<RedisKey, RedisValue, double, SortedSetWhen, CommandFlags>(
                 (_, _, score, _, _) => onScore?.Invoke(score))
             .ReturnsAsync(true);
@@ -159,6 +159,6 @@ public sealed class RedisPsnRateLimiterTests
     private void StubExpire() =>
         _databaseMock
             .Setup(d => d.KeyExpireAsync(
-                Key, TimeSpan.FromSeconds(WindowSeconds + RedisPsnRateLimiter.TtlMarginSeconds), ExpireWhen.Always, CommandFlags.None))
+                RedisPsnRateLimiter.DefaultKey, TimeSpan.FromSeconds(WindowSeconds + RedisPsnRateLimiter.TtlMarginSeconds), ExpireWhen.Always, CommandFlags.None))
             .ReturnsAsync(true);
 }

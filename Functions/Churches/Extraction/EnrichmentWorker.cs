@@ -4,14 +4,14 @@ using System.ClientModel;
 using System.Globalization;
 using System.Net;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using AngleSharp;
 using Azure.Messaging.ServiceBus;
 using Functions.Extensions;
 using Microsoft.Azure.Functions.Worker;
 using OpenAI.Responses;
+using Shared.Domain;
 
-public partial class EnrichmentWorker
+public class EnrichmentWorker
 {
     internal const int MaxHtmlCharsParsed = 200_000;
 
@@ -50,7 +50,39 @@ public partial class EnrichmentWorker
 
     internal const string GateSettleLockLostEvent = "enrichment.gate-settle-lock-lost";
 
+    internal const string GateExhaustedEvent = "enrichment.gate-exhausted";
+    internal const string RateGatedEvent = "enrichment.rate-gated";
+    internal const string ThrottledEvent = "enrichment.throttled";
+    internal const string RetryEvent = "enrichment.retry";
+    internal const string DegradedEvent = "enrichment.degraded";
+    internal const int MaxClientErrorDeliveries = 3;
+
     private const string NonContentElements = "script, style, noscript, template, svg";
+
+    private const string DeferralLabel = "deferral";
+    private const string AttemptLabel = "attempt";
+    private const string DeliveryLabel = "delivery";
+    private const int BackoffGrowthFactor = 2;
+    private const int MillisecondsPerSecond = 1000;
+    private const string NoOutputMessage = "OpenAI returned no output.";
+
+    private const string PromptFormat = """
+        Extract structured church information for the church below. The partial data was already
+        extracted by an earlier pass and may be incomplete (missing city/state/zip, etc.) — use the
+        page text as the primary source of truth to fill in whatever the partial data is missing,
+        especially street/city/state/zip, which are required for this church to be locatable on a map.
+        Return ONLY valid JSON with fields: canonicalName, street (the street address line, or null if the page has none), city, state, zip,
+        worshipStyle (0=Unknown 1=Traditional 2=Contemporary 3=Blended 4=Charismatic 5=Liturgical),
+        primaryLanguage, denomination (e.g. "Baptist", "Roman Catholic", "Non-denominational", or null if unknown),
+        acceptsLGBTQ (true/false/null), wheelchairAccessible (true/false/null),
+        hasNursery (true/false/null), hasYouthProgram (true/false/null),
+        serviceSchedules (array of objects each having dayOfWeek 0=Sunday..6=Saturday, startTime "HH:mm" 24-hour, and description; empty array if none found),
+        ministries (array of objects each having name and description for the church's ministries/programs; empty array if none found),
+        campuses (array of objects each having name, street, city, state, zip for additional/satellite locations; empty array if single-site).
+        Source URL: {0}
+        Partial data: {1}
+        Page text (may be truncated): {2}
+        """;
 
     private readonly ResponsesClient _responsesClient;
     private readonly IOpenAIRateLimiter _rateLimiter;
@@ -77,7 +109,7 @@ public partial class EnrichmentWorker
 
     [Function(nameof(EnrichmentWorker))]
     public async Task Run(
-        [ServiceBusTrigger("enrichment-requests", Connection = "ServiceBusConnection", AutoCompleteMessages = false)]
+        [ServiceBusTrigger(ChurchQueueNames.EnrichmentRequests, Connection = TriggerSettings.ServiceBusConnection, AutoCompleteMessages = false)]
         ServiceBusReceivedMessage message,
         ServiceBusMessageActions messageActions,
         CancellationToken cancellationToken = default)
@@ -113,7 +145,7 @@ public partial class EnrichmentWorker
 
         if (secondsUntilGateRoom is not null && gateDeferrals >= MaxGateDeferrals)
         {
-            Telemetry.Tracing.RecordHandledFailure("enrichment.gate-exhausted", $"{payload.Url} (deferral {gateDeferrals})");
+            Telemetry.Tracing.RecordHandledFailure(GateExhaustedEvent, $"{payload.Url} ({DeferralLabel} {gateDeferrals})");
             await SendGeocodingRequestAsync(BuildFallbackEnriched(payload.Partial), payload, cancellationToken);
             await ServiceBusSettlement.CompleteAsync(messageActions, message);
             return;
@@ -121,7 +153,7 @@ public partial class EnrichmentWorker
 
         if (secondsUntilGateRoom is { } earliestSeconds)
         {
-            Telemetry.Tracing.RecordHandledFailure("enrichment.rate-gated", $"{payload.Url} (deferral {gateDeferrals + 1})");
+            Telemetry.Tracing.RecordHandledFailure(RateGatedEvent, $"{payload.Url} ({DeferralLabel} {gateDeferrals + 1})");
             await DeferAsync(message, GateDeferralsProperty, gateDeferrals + 1, DeferralDelaySeconds(earliestSeconds, gateDeferrals), cancellationToken);
             await ServiceBusSettlement.CompleteAsync(messageActions, message);
             return;
@@ -138,7 +170,7 @@ public partial class EnrichmentWorker
             };
             var response = await _responsesClient.CreateResponseAsync(options, cancellationToken);
             var outputText = response?.Value?.GetOutputText()
-                ?? throw new InvalidOperationException("OpenAI returned no output.");
+                ?? throw new InvalidOperationException(NoOutputMessage);
             var enriched = TryParseEnrichment(outputText, payload.Partial);
             await SendGeocodingRequestAsync(enriched, payload, cancellationToken);
             await ServiceBusSettlement.CompleteAsync(messageActions, message);
@@ -147,18 +179,18 @@ public partial class EnrichmentWorker
                                                && CountProperty(message, ThrottledAttemptsProperty) < MaxThrottledAttempts)
         {
             var throttledAttempts = CountProperty(message, ThrottledAttemptsProperty) + 1;
-            Telemetry.Tracing.RecordHandledFailure("enrichment.throttled", $"{payload.Url} (attempt {throttledAttempts})");
+            Telemetry.Tracing.RecordHandledFailure(ThrottledEvent, $"{payload.Url} ({AttemptLabel} {throttledAttempts})");
             await DeferAsync(message, ThrottledAttemptsProperty, throttledAttempts, DeferralDelaySeconds(RetryAfterSeconds(ex), throttledAttempts - 1), cancellationToken);
             await ServiceBusSettlement.CompleteAsync(messageActions, message);
         }
-        catch (ClientResultException ex) when (ex.Status != (int)HttpStatusCode.TooManyRequests && message.DeliveryCount < 3)
+        catch (ClientResultException ex) when (ex.Status != (int)HttpStatusCode.TooManyRequests && message.DeliveryCount < MaxClientErrorDeliveries)
         {
-            Telemetry.Tracing.RecordHandledFailure("enrichment.retry", $"{ex.GetType().Name}: {payload.Url} (delivery {message.DeliveryCount})");
+            Telemetry.Tracing.RecordHandledFailure(RetryEvent, $"{ex.GetType().Name}: {payload.Url} ({DeliveryLabel} {message.DeliveryCount})");
             await ServiceBusSettlement.AbandonAsync(messageActions, message);
         }
         catch (ClientResultException ex)
         {
-            Telemetry.Tracing.RecordHandledFailure("enrichment.degraded", $"{ex.GetType().Name}: {payload.Url}");
+            Telemetry.Tracing.RecordHandledFailure(DegradedEvent, $"{ex.GetType().Name}: {payload.Url}");
             await SendGeocodingRequestAsync(BuildFallbackEnriched(payload.Partial), payload, cancellationToken);
             await ServiceBusSettlement.CompleteAsync(messageActions, message);
         }
@@ -168,23 +200,7 @@ public partial class EnrichmentWorker
     {
         var partialJson = JsonSerializer.Serialize(payload.Partial);
         var pageContent = payload.PageText ?? ChurchDefaults.PageContentUnavailable;
-        return $"""
-            Extract structured church information for the church below. The partial data was already
-            extracted by an earlier pass and may be incomplete (missing city/state/zip, etc.) — use the
-            page text as the primary source of truth to fill in whatever the partial data is missing,
-            especially street/city/state/zip, which are required for this church to be locatable on a map.
-            Return ONLY valid JSON with fields: canonicalName, street (the street address line, or null if the page has none), city, state, zip,
-            worshipStyle (0=Unknown 1=Traditional 2=Contemporary 3=Blended 4=Charismatic 5=Liturgical),
-            primaryLanguage, denomination (e.g. "Baptist", "Roman Catholic", "Non-denominational", or null if unknown),
-            acceptsLGBTQ (true/false/null), wheelchairAccessible (true/false/null),
-            hasNursery (true/false/null), hasYouthProgram (true/false/null),
-            serviceSchedules (array of objects each having dayOfWeek 0=Sunday..6=Saturday, startTime "HH:mm" 24-hour, and description; empty array if none found),
-            ministries (array of objects each having name and description for the church's ministries/programs; empty array if none found),
-            campuses (array of objects each having name, street, city, state, zip for additional/satellite locations; empty array if single-site).
-            Source URL: {payload.Url}
-            Partial data: {partialJson}
-            Page text (may be truncated): {pageContent}
-            """;
+        return string.Format(CultureInfo.InvariantCulture, PromptFormat, payload.Url, partialJson, pageContent);
     }
 
     internal static async Task<string> BuildPageContentAsync(string html)
@@ -197,7 +213,7 @@ public partial class EnrichmentWorker
             element.Remove();
         }
 
-        var text = Whitespace().Replace(document.Body?.TextContent ?? document.DocumentElement.TextContent, " ").Trim();
+        var text = string.Join(' ', (document.Body?.TextContent ?? document.DocumentElement.TextContent).Split(default(char[]), StringSplitOptions.RemoveEmptyEntries));
         return text[..Math.Min(text.Length, MaxPageTextCharsInPrompt)];
     }
 
@@ -211,7 +227,7 @@ public partial class EnrichmentWorker
         if (response.Headers.TryGetValue(RetryAfterMillisecondsHeader, out var milliseconds)
             && double.TryParse(milliseconds, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var parsedMilliseconds))
         {
-            return parsedMilliseconds / 1000;
+            return parsedMilliseconds / MillisecondsPerSecond;
         }
 
         if (response.Headers.TryGetValue(RetryAfterHeader, out var value)
@@ -225,7 +241,7 @@ public partial class EnrichmentWorker
 
     internal static double DeferralDelaySeconds(double earliestSeconds, int previousDeferrals) =>
         earliestSeconds
-        + (Random.Shared.NextDouble() * RedisOpenAIRateLimiter.WindowSeconds * Math.Pow(2, Math.Min(previousDeferrals, MaxBackoffDoublings)));
+        + (Random.Shared.NextDouble() * RedisOpenAIRateLimiter.WindowSeconds * Math.Pow(BackoffGrowthFactor, Math.Min(previousDeferrals, MaxBackoffDoublings)));
 
     internal static IReadOnlyList<ChurchAttributeData> EnrichmentAttributes(EnrichedData enriched)
     {
@@ -393,7 +409,7 @@ public partial class EnrichmentWorker
 
         static byte? GetDayOfWeek(JsonElement el)
         {
-            if (!el.TryGetProperty(EnrichmentResponseFields.DayOfWeek, out var v) || !v.TryGetInt32(out var n) || n is < 0 or > 6)
+            if (!el.TryGetProperty(EnrichmentResponseFields.DayOfWeek, out var v) || !v.TryGetInt32(out var n) || n is < 0 or > ServiceScheduleBuilder.MaxDayOfWeek)
             {
                 return null;
             }
@@ -404,9 +420,6 @@ public partial class EnrichmentWorker
 
     private static int CountProperty(ServiceBusReceivedMessage message, string name) =>
         message.ApplicationProperties.TryGetValue(name, out var value) && value is int count ? count : 0;
-
-    [GeneratedRegex(@"\s+")]
-    private static partial Regex Whitespace();
 
     private static Task AbandonForRedeliveryAsync(
         ServiceBusMessageActions messageActions,
@@ -460,7 +473,7 @@ public partial class EnrichmentWorker
                 enriched.WheelchairAccessible,
                 enriched.HasNursery,
                 enriched.HasYouthProgram,
-                Confidence: 0.6m,
+                Confidence: ChurchImportConfidence.Enrichment,
                 DenominationName: enriched.Denomination)
             {
                 Attributes = EnrichmentAttributes(enriched),

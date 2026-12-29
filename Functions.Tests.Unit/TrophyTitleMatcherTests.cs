@@ -6,7 +6,9 @@ using static Shared.Testing.Generated;
 [Trait("Category", "Unit")]
 public sealed class TrophyTitleMatcherTests
 {
-    private static readonly double AThresholdNoEditionSuffixCanClear = Math.BitDecrement(1.0);
+    private const double PerfectSimilarity = 1.0;
+
+    private static readonly double AThresholdNoEditionSuffixCanClear = Math.BitDecrement(PerfectSimilarity);
 
     [Fact]
     public void MatchTitles_MatchesAGameToItsTrophyTitle_WhenTheNamesAgree()
@@ -29,8 +31,8 @@ public sealed class TrophyTitleMatcherTests
     public void MatchTitles_LeavesAGameUnmatched_WhenNoTitleClearsTheThreshold()
     {
         // Arrange
-        var trophyTitleName = Generated.NewTokenFromFirstHalfOfAlphabet(24);
-        var gameTitleSharingNoCharactersWithIt = Generated.NewTokenFromSecondHalfOfAlphabet(24);
+        var trophyTitleName = Generated.NewLongTitle();
+        var gameTitleSharingNoCharactersWithIt = Generated.NewLastAlphabeticalName();
         var titles = new[]
         {
             new TrophyTitle(Generated.NewNpCommunicationId(), trophyTitleName, NewTrophyProgress()),

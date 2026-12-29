@@ -14,7 +14,7 @@ public sealed class CrawlSchedulerWorkerTests
     public async Task DispatchDueAsync_DueSources_PublishesAndMarksPending()
     {
         // Arrange
-        var dueSourceCount = Random.Shared.Next(2, 10);
+        var dueSourceCount = Generated.NewEditionRank() + 1;
         var connection = new FakeDbConnection();
         connection.Enqueue(FakeDbCommand.WithReader(SourcesTable(dueSourceCount)));
         var (senders, sent) = FakeServiceBus.CreateSenders();
@@ -36,7 +36,7 @@ public sealed class CrawlSchedulerWorkerTests
     {
         // Arrange
         var connection = new FakeDbConnection();
-        connection.Enqueue(FakeDbCommand.WithReader(SourcesTable(0)));
+        connection.Enqueue(FakeDbCommand.WithReader(SourcesTable(ElementCountConstants.None)));
         var (senders, sent) = FakeServiceBus.CreateSenders();
         var worker = new CrawlSchedulerWorker(connection, senders, Config());
 
@@ -44,15 +44,15 @@ public sealed class CrawlSchedulerWorkerTests
         var dispatched = await worker.DispatchDueAsync(TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(0, dispatched);
+        Assert.Equal(ElementCountConstants.None, dispatched);
         Assert.Empty(sent);
         Assert.Single(connection.ExecutedCommands);
     }
 
     private static IConfiguration Config()
     {
-        var refreshDays = Random.Shared.Next(1, 61);
-        var batchSize = Random.Shared.Next(10, 201);
+        var refreshDays = Generated.NewCount();
+        var batchSize = Generated.NewBatchLimitAboveAFewCandidates();
         return new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             [ChurchSettingKeys.CrawlRefreshDays] = refreshDays.ToString(CultureInfo.InvariantCulture),

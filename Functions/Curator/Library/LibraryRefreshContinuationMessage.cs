@@ -5,21 +5,21 @@ using Functions.Curator.Jobs;
 
 public sealed record LibraryRefreshContinuationMessage : ICuratorJobMessage
 {
-    [JsonPropertyName("run_id")]
+    [JsonPropertyName(LibraryJsonNames.RunId)]
     public required Guid RunId { get; init; }
 
-    [JsonPropertyName("identity_sub")]
+    [JsonPropertyName(LibraryJsonNames.IdentitySub)]
     public required Guid IdentitySub { get; init; }
 
-    [JsonPropertyName("remaining_game_ids")]
+    [JsonPropertyName(LibraryJsonNames.RemainingGameIds)]
     public required IReadOnlyList<Guid> RemainingGameIds { get; init; }
 
-    [JsonPropertyName("provider")]
+    [JsonPropertyName(LibraryJsonNames.Provider)]
     public string? Provider { get; init; }
 
-    [JsonPropertyName("retry_after_seconds")]
+    [JsonPropertyName(LibraryJsonNames.RetryAfterSeconds)]
     public required double RetryAfterSeconds { get; init; }
 
-    [JsonPropertyName("seq")]
+    [JsonPropertyName(LibraryJsonNames.Seq)]
     public int Seq { get; init; }
 }

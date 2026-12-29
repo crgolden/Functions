@@ -7,9 +7,9 @@ using JetBrains.Annotations;
 [UsedImplicitly(ImplicitUseTargetFlags.WithMembers)]
 public sealed record EnrichmentRunMessage : ICuratorJobMessage
 {
-    [JsonPropertyName("run_id")]
+    [JsonPropertyName(EnrichmentJsonNames.RunId)]
     public required Guid RunId { get; init; }
 
-    [JsonPropertyName("seq")]
+    [JsonPropertyName(EnrichmentJsonNames.Seq)]
     public int Seq { get; init; }
 }

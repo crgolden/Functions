@@ -32,7 +32,7 @@ public static class MergeService
 
         foreach (var (_, keys) in keysByProductId)
         {
-            if (keys.Count < 2)
+            if (keys.Count <= 1)
             {
                 continue;
             }

@@ -5,10 +5,10 @@ using System.Text.Json.Serialization;
 
 public sealed record PsnDrmDefinition
 {
-    [JsonPropertyName("contentType")]
+    [JsonPropertyName(PsnJsonNames.ContentType)]
     public string? ContentType { get; init; }
 
-    [JsonPropertyName("drmContents")]
+    [JsonPropertyName(PsnJsonNames.DrmContents)]
     [AllowNull]
     public IReadOnlyList<PsnDrmContent> Contents { get => field; init => field = value ?? []; } = [];
 }

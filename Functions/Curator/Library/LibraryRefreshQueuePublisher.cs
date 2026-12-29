@@ -16,7 +16,7 @@ public sealed class LibraryRefreshQueuePublisher
         IAzureClientFactory<ServiceBusClient> serviceBusClientFactory,
         TimeProvider? timeProvider = null)
     {
-        _continuationSender = serviceBusClientFactory.CreateClient("crgolden").CreateSender(ContinuationQueue);
+        _continuationSender = serviceBusClientFactory.CreateClient(AzureClientNames.Crgolden).CreateSender(ContinuationQueue);
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 

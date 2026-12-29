@@ -54,7 +54,7 @@ public sealed class EntitlementPullRepositoryTests : IAsyncLifetime
         var entitlementId = Generated.NewEntitlementId();
         var nestedBlockName = Generated.NewJsonPropertyName();
         var nestedPropertyName = Generated.NewJsonPropertyName();
-        var nestedPropertyValue = Generated.LowercaseToken(8);
+        var nestedPropertyValue = Generated.NewLettersOnlyToken();
         var snapshot = new EntitlementSnapshot(entitlementId)
         {
             ConceptId = Generated.NewConceptId(),
@@ -133,7 +133,7 @@ public sealed class EntitlementPullRepositoryTests : IAsyncLifetime
         var repository = new EntitlementPullRepository(_database.DataSource);
         var originalTitleImageUrl = Generated.NewCoverImageUri();
         var keptPropertyName = Generated.NewJsonPropertyName();
-        var keptPropertyValue = Generated.LowercaseToken(8);
+        var keptPropertyValue = Generated.NewLettersOnlyToken();
         var platformIds = new[] { Generated.NewPlatformId() };
         var original = new EntitlementSnapshot(entitlementId)
         {

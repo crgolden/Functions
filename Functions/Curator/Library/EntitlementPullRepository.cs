@@ -6,12 +6,6 @@ using Functions.Extensions;
 
 public sealed class EntitlementPullRepository
 {
-    internal const string IdentitySubParameter = CuratorSqlParameters.IdentitySub;
-    internal const string PullIdParameter = CuratorSqlParameters.PullId;
-    internal const string SourceParameter = CuratorSqlParameters.Source;
-    internal const string EntryCountParameter = CuratorSqlParameters.EntryCount;
-    internal const string BatchParameter = CuratorSqlParameters.Batch;
-
     private const string InsertPullSql = """
         INSERT INTO entitlement_pulls (identity_sub, source, entry_count)
         VALUES (@identity_sub, @source, @entry_count)
@@ -79,9 +73,9 @@ public sealed class EntitlementPullRepository
             await using var cmd = connection.CreateCommand();
             cmd.Transaction = transaction;
             cmd.CommandText = UpsertSnapshotSql;
-            cmd.AddParam(IdentitySubParameter, identitySub);
-            cmd.AddParam(PullIdParameter, pullId);
-            cmd.AddParam(BatchParameter, SerializeBatch(snapshots));
+            cmd.AddParam(CuratorSqlParameters.IdentitySub, identitySub);
+            cmd.AddParam(CuratorSqlParameters.PullId, pullId);
+            cmd.AddParam(CuratorSqlParameters.Batch, SerializeBatch(snapshots));
             await cmd.ExecuteNonQueryAsync(cancellationToken);
         }
 
@@ -105,9 +99,9 @@ public sealed class EntitlementPullRepository
         await using var cmd = connection.CreateCommand();
         cmd.Transaction = transaction;
         cmd.CommandText = InsertPullSql;
-        cmd.AddParam(IdentitySubParameter, identitySub);
-        cmd.AddParam(SourceParameter, source);
-        cmd.AddParam(EntryCountParameter, entryCount);
+        cmd.AddParam(CuratorSqlParameters.IdentitySub, identitySub);
+        cmd.AddParam(CuratorSqlParameters.Source, source);
+        cmd.AddParam(CuratorSqlParameters.EntryCount, entryCount);
 
         var scalar = await cmd.ExecuteScalarAsync(cancellationToken);
         return scalar as Guid?

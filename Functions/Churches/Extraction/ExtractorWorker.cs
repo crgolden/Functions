@@ -20,6 +20,9 @@ public partial class ExtractorWorker
 
     internal const string MailtoPrefix = "mailto:";
 
+    internal const string HeadingSelector = "h1";
+    internal const string MailtoLinkSelector = "a[href^='" + MailtoPrefix + "']";
+
     private const decimal Tier2Threshold = 0.5m;
 
     private readonly BlobServiceClient _blobServiceClient;
@@ -35,7 +38,7 @@ public partial class ExtractorWorker
 
     [Function(nameof(ExtractorWorker))]
     public async Task Run(
-        [ServiceBusTrigger("extraction-requests", Connection = "ServiceBusConnection", AutoCompleteMessages = false)]
+        [ServiceBusTrigger(ChurchQueueNames.ExtractionRequests, Connection = TriggerSettings.ServiceBusConnection, AutoCompleteMessages = false)]
         ServiceBusReceivedMessage message,
         ServiceBusMessageActions messageActions,
         CancellationToken cancellationToken = default)
@@ -70,7 +73,7 @@ public partial class ExtractorWorker
                     result.Website,
                     result.EmailAddress,
                     WorshipStyle: 0,
-                    PrimaryLanguage: "English",
+                    PrimaryLanguage: ChurchDefaults.PrimaryLanguage,
                     AcceptsLGBTQ: null,
                     WheelchairAccessible: null,
                     HasNursery: null,
@@ -118,14 +121,14 @@ public partial class ExtractorWorker
         var document = await context.OpenAsync(req => req.Content(html));
 
         var name = Normalizer.NormalizeBlank(document.QuerySelector(MicrodataProperties.Selector(MicrodataProperties.Name))?.TextContent)
-                   ?? Normalizer.NormalizeBlank(document.QuerySelector("h1")?.TextContent)
+                   ?? Normalizer.NormalizeBlank(document.QuerySelector(HeadingSelector)?.TextContent)
                    ?? Normalizer.NormalizeBlank(document.Title);
         var street = Normalizer.NormalizeBlank(document.QuerySelector(MicrodataProperties.Selector(MicrodataProperties.StreetAddress))?.TextContent);
         var city = Normalizer.NormalizeBlank(document.QuerySelector(MicrodataProperties.Selector(MicrodataProperties.AddressLocality))?.TextContent);
         var state = Normalizer.NormalizeBlank(document.QuerySelector(MicrodataProperties.Selector(MicrodataProperties.AddressRegion))?.TextContent);
         var zip = Normalizer.NormalizeBlank(document.QuerySelector(MicrodataProperties.Selector(MicrodataProperties.PostalCode))?.TextContent);
         var phone = ExtractPhone(document);
-        var emailHref = document.QuerySelector($"{MicrodataProperties.Selector(MicrodataProperties.Email)}, a[href^='mailto:']")?.GetAttribute("href");
+        var emailHref = document.QuerySelector($"{MicrodataProperties.Selector(MicrodataProperties.Email)}, {MailtoLinkSelector}")?.GetAttribute(AttributeNames.Href);
         var email = Normalizer.NormalizeBlank(emailHref?.Replace(MailtoPrefix, string.Empty, StringComparison.Ordinal));
 
         var confidence = 0m;

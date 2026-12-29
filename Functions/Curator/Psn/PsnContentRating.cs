@@ -4,12 +4,12 @@ using System.Text.Json.Serialization;
 
 public sealed record PsnContentRating
 {
-    [JsonPropertyName("name")]
+    [JsonPropertyName(PsnJsonNames.Name)]
     public string? Name { get; init; }
 
-    [JsonPropertyName("description")]
+    [JsonPropertyName(PsnJsonNames.Description)]
     public string? Description { get; init; }
 
-    [JsonPropertyName("authority")]
+    [JsonPropertyName(PsnJsonNames.Authority)]
     public string? Authority { get; init; }
 }

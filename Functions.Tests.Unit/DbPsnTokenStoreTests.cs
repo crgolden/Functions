@@ -101,7 +101,7 @@ public sealed class DbPsnTokenStoreTests
         Assert.NotNull(loaded);
         Assert.Null(loaded.AccessToken);
         Assert.Equal(refreshToken, loaded.RefreshToken);
-        Assert.Equal(0, loaded.AccessTokenExpiresAt);
+        Assert.Equal(ElementCountConstants.None, loaded.AccessTokenExpiresAt);
         Assert.True(loaded.AccessTokenExpiresAt <= DateTimeOffset.UtcNow.ToUnixTimeSeconds());
     }
 
@@ -141,7 +141,7 @@ public sealed class DbPsnTokenStoreTests
             TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(0, dataSource.ConnectionsCreated);
+        Assert.Equal(ElementCountConstants.None, dataSource.ConnectionsCreated);
     }
 
     [Fact]
@@ -150,7 +150,7 @@ public sealed class DbPsnTokenStoreTests
         // Arrange
         var crypto = NewCrypto();
         var dataSource = new FakeDbDataSource();
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         var store = NewStore(dataSource, crypto);
 
         var refreshToken = Generated.NewRefreshToken();
@@ -183,7 +183,7 @@ public sealed class DbPsnTokenStoreTests
         // Arrange
         var crypto = NewCrypto();
         var dataSource = new FakeDbDataSource();
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         var store = NewStore(dataSource, crypto);
 
         // Act
@@ -212,7 +212,7 @@ public sealed class DbPsnTokenStoreTests
         // Arrange
         var crypto = NewCrypto();
         var dataSource = new FakeDbDataSource();
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         var store = NewStore(dataSource, crypto);
 
         // Act
@@ -231,7 +231,7 @@ public sealed class DbPsnTokenStoreTests
     {
         // Arrange
         var dataSource = new FakeDbDataSource();
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(0));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsNoRows());
         var identitySub = NewIdentitySub();
         var store = new DbPsnTokenStore(identitySub, new PsnLinkRepository(dataSource), NewCrypto());
 
@@ -293,7 +293,7 @@ public sealed class DbPsnTokenStoreTests
         // Arrange
         var identitySub = NewIdentitySub();
         var dataSource = new FakeDbDataSource();
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         _databaseMock
             .Setup(d => d.StringSetAsync(
                 PsnAccessTokenCache.CacheKey(identitySub),
@@ -318,7 +318,7 @@ public sealed class DbPsnTokenStoreTests
     {
         // Arrange
         var dataSource = new FakeDbDataSource();
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(0));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsNoRows());
         var store = new DbPsnTokenStore(
             NewIdentitySub(), new PsnLinkRepository(dataSource), NewCrypto(), Cache());
 

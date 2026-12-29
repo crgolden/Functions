@@ -41,8 +41,7 @@ public sealed class JobRunsRepositoryTests : IAsyncLifetime
     private static readonly TimeSpan LiveLease = Generated.NewLiveLease();
     private static readonly TimeSpan LapsedLease = -LiveLease;
     private static readonly TimeSpan AboutToLapseLease = Generated.NewDurationShorterThan(TimeSpan.FromSeconds(JobRunsRepository.DefaultLeaseSeconds));
-    private static readonly TimeSpan AbandonedAfter = TimeSpan.FromHours(1);
-    private static readonly TimeSpan UpdatedJustNow = TimeSpan.Zero;
+    private static readonly TimeSpan AbandonedAfter = Generated.NewJobTimeBudgetAllowance();
     private static readonly TimeSpan UpdatedAWhileAgo = -AbandonedAfter;
     private static readonly TimeSpan UpdatedBeyondTheAbandonedWindow = -(AbandonedAfter + LiveLease);
 
@@ -60,10 +59,10 @@ public sealed class JobRunsRepositoryTests : IAsyncLifetime
     [Fact]
     public async Task TryBeginDeliveryAsync_WithTheCurrentSeqOnAQueuedRun_ClaimsItAndTakesALease()
     {
-        var runId = await SeedRunAsync(JobRunStatuses.Queued, SeqOfAFreshRun, UpdatedJustNow);
+        var runId = await SeedRunAsync(JobRunStatuses.Queued, SeqOfAFreshRun, TimeSpan.Zero);
         var repository = new JobRunsRepository(_database.DataSource);
 
-        var claimed = await repository.TryBeginDeliveryAsync(runId, 0, cancellationToken: Token);
+        var claimed = await repository.TryBeginDeliveryAsync(runId, SeqOfAFreshRun, cancellationToken: Token);
 
         var status = await _database.ScalarAsync<string>(StatusSql, Token, runId);
         var leaseIsNull = await _database.ScalarAsync<bool>(LeaseIsNullSql, Token, runId);
@@ -77,7 +76,7 @@ public sealed class JobRunsRepositoryTests : IAsyncLifetime
     public async Task TryBeginDeliveryAsync_WithAStaleSeq_ClaimsNothingAndLeavesTheRunQueued()
     {
         var currentSeq = Generated.NewJobSeq();
-        var runId = await SeedRunAsync(JobRunStatuses.Queued, currentSeq, UpdatedJustNow);
+        var runId = await SeedRunAsync(JobRunStatuses.Queued, currentSeq, TimeSpan.Zero);
         var repository = new JobRunsRepository(_database.DataSource);
 
         var claimed = await repository.TryBeginDeliveryAsync(
@@ -92,11 +91,11 @@ public sealed class JobRunsRepositoryTests : IAsyncLifetime
     [Fact]
     public async Task TryBeginDeliveryAsync_WhenTheRunIsRunningUnderALiveLease_DoesNotStealItFromTheLiveWorker()
     {
-        var runId = await SeedRunAsync(JobRunStatuses.Running, SeqOfAFreshRun, UpdatedJustNow);
+        var runId = await SeedRunAsync(JobRunStatuses.Running, SeqOfAFreshRun, TimeSpan.Zero);
         await SetLeaseAsync(runId, LiveLease);
         var repository = new JobRunsRepository(_database.DataSource);
 
-        var claimed = await repository.TryBeginDeliveryAsync(runId, 0, cancellationToken: Token);
+        var claimed = await repository.TryBeginDeliveryAsync(runId, SeqOfAFreshRun, cancellationToken: Token);
 
         Assert.False(claimed);
     }
@@ -104,11 +103,11 @@ public sealed class JobRunsRepositoryTests : IAsyncLifetime
     [Fact]
     public async Task TryBeginDeliveryAsync_WhenTheRunningLeaseHasLapsed_TakesOverTheRow()
     {
-        var runId = await SeedRunAsync(JobRunStatuses.Running, SeqOfAFreshRun, UpdatedJustNow);
+        var runId = await SeedRunAsync(JobRunStatuses.Running, SeqOfAFreshRun, TimeSpan.Zero);
         await SetLeaseAsync(runId, LapsedLease);
         var repository = new JobRunsRepository(_database.DataSource);
 
-        var claimed = await repository.TryBeginDeliveryAsync(runId, 0, cancellationToken: Token);
+        var claimed = await repository.TryBeginDeliveryAsync(runId, SeqOfAFreshRun, cancellationToken: Token);
 
         var status = await _database.ScalarAsync<string>(StatusSql, Token, runId);
 
@@ -119,10 +118,10 @@ public sealed class JobRunsRepositoryTests : IAsyncLifetime
     [Fact]
     public async Task TryBeginDeliveryAsync_OnATerminalRun_ClaimsNothingEvenWhenTheSeqMatches()
     {
-        var runId = await SeedRunAsync(JobRunStatuses.Succeeded, SeqOfAFreshRun, UpdatedJustNow);
+        var runId = await SeedRunAsync(JobRunStatuses.Succeeded, SeqOfAFreshRun, TimeSpan.Zero);
         var repository = new JobRunsRepository(_database.DataSource);
 
-        var claimed = await repository.TryBeginDeliveryAsync(runId, 0, cancellationToken: Token);
+        var claimed = await repository.TryBeginDeliveryAsync(runId, SeqOfAFreshRun, cancellationToken: Token);
 
         var status = await _database.ScalarAsync<string>(StatusSql, Token, runId);
 
@@ -134,7 +133,7 @@ public sealed class JobRunsRepositoryTests : IAsyncLifetime
     public async Task TryMarkRateLimitedAsync_BumpsTheSeqAndReturnsTheValueTheContinuationMustCarry()
     {
         var seqBefore = Generated.NewJobSeq();
-        var runId = await SeedRunAsync(JobRunStatuses.Running, seqBefore, UpdatedJustNow);
+        var runId = await SeedRunAsync(JobRunStatuses.Running, seqBefore, TimeSpan.Zero);
         var repository = new JobRunsRepository(_database.DataSource);
         var keptValue = Generated.NewFieldValue();
 
@@ -154,12 +153,12 @@ public sealed class JobRunsRepositoryTests : IAsyncLifetime
     [Fact]
     public async Task TryMarkRateLimitedAsync_AfterBumpingTheSeq_MakesTheOldSeqStaleForRedelivery()
     {
-        var runId = await SeedRunAsync(JobRunStatuses.Running, SeqOfAFreshRun, UpdatedJustNow);
+        var runId = await SeedRunAsync(JobRunStatuses.Running, SeqOfAFreshRun, TimeSpan.Zero);
         var repository = new JobRunsRepository(_database.DataSource);
         await repository.TryMarkRateLimitedAsync(runId, new { stage = Generated.NewFieldValue() }, Token);
         var bumpedSeq = await _database.ScalarAsync<int>(SeqSql, Token, runId);
 
-        var staleClaim = await repository.TryBeginDeliveryAsync(runId, 0, cancellationToken: Token);
+        var staleClaim = await repository.TryBeginDeliveryAsync(runId, SeqOfAFreshRun, cancellationToken: Token);
         var currentClaim = await repository.TryBeginDeliveryAsync(
             runId, bumpedSeq, cancellationToken: Token);
 
@@ -189,7 +188,7 @@ public sealed class JobRunsRepositoryTests : IAsyncLifetime
     [Fact]
     public async Task RenewLeaseAsync_OnARunThatIsNotRunning_RenewsNothing()
     {
-        var runId = await SeedRunAsync(JobRunStatuses.Queued, SeqOfAFreshRun, UpdatedJustNow);
+        var runId = await SeedRunAsync(JobRunStatuses.Queued, SeqOfAFreshRun, TimeSpan.Zero);
         var repository = new JobRunsRepository(_database.DataSource);
 
         var renewed = await repository.RenewLeaseAsync(runId, cancellationToken: Token);
@@ -204,7 +203,7 @@ public sealed class JobRunsRepositoryTests : IAsyncLifetime
     public async Task TryReleaseForRetryAsync_ClearsTheLeaseAndLeavesTheRunRunningSoARedeliveryCanReclaimIt()
     {
         var currentSeq = Generated.NewJobSeq();
-        var runId = await SeedRunAsync(JobRunStatuses.Running, currentSeq, UpdatedJustNow);
+        var runId = await SeedRunAsync(JobRunStatuses.Running, currentSeq, TimeSpan.Zero);
         await SetLeaseAsync(runId, LiveLease);
         var repository = new JobRunsRepository(_database.DataSource);
 
@@ -239,7 +238,7 @@ public sealed class JobRunsRepositoryTests : IAsyncLifetime
     [Fact]
     public async Task TryReleaseForRetryAsync_OnARunStoodDownWhileTheWorkerWasBusy_ReleasesNothing()
     {
-        var runId = await SeedRunAsync(JobRunStatuses.Cancelled, SeqOfAFreshRun, UpdatedJustNow);
+        var runId = await SeedRunAsync(JobRunStatuses.Cancelled, SeqOfAFreshRun, TimeSpan.Zero);
         var repository = new JobRunsRepository(_database.DataSource);
 
         var released = await repository.TryReleaseForRetryAsync(runId, Token);
@@ -253,7 +252,7 @@ public sealed class JobRunsRepositoryTests : IAsyncLifetime
     [Fact]
     public async Task TryMarkSucceededAsync_WritesTheSummaryAsQueryableJsonbAndClearsTheLease()
     {
-        var runId = await SeedRunAsync(JobRunStatuses.Running, SeqOfAFreshRun, UpdatedJustNow);
+        var runId = await SeedRunAsync(JobRunStatuses.Running, SeqOfAFreshRun, TimeSpan.Zero);
         await SetLeaseAsync(runId, LiveLease);
         var repository = new JobRunsRepository(_database.DataSource);
         var keptValue = Generated.NewFieldValue();
@@ -273,7 +272,7 @@ public sealed class JobRunsRepositoryTests : IAsyncLifetime
     [Fact]
     public async Task TryMarkSucceededAsync_WithNoSummary_StoresSqlNullRatherThanTheStringNull()
     {
-        var runId = await SeedRunAsync(JobRunStatuses.Running, SeqOfAFreshRun, UpdatedJustNow);
+        var runId = await SeedRunAsync(JobRunStatuses.Running, SeqOfAFreshRun, TimeSpan.Zero);
         var repository = new JobRunsRepository(_database.DataSource);
 
         await repository.TryMarkSucceededAsync(runId, null, Token);
@@ -288,7 +287,7 @@ public sealed class JobRunsRepositoryTests : IAsyncLifetime
     [Fact]
     public async Task TryMarkFailedAsync_WritesTheStructuredErrorCodeTheSchedulerReads()
     {
-        var runId = await SeedRunAsync(JobRunStatuses.Running, SeqOfAFreshRun, UpdatedJustNow);
+        var runId = await SeedRunAsync(JobRunStatuses.Running, SeqOfAFreshRun, TimeSpan.Zero);
         var repository = new JobRunsRepository(_database.DataSource);
         var failure = new JobFailure(JobErrorCodes.PsnLinkExpired, Generated.NewErrorMessage());
 
@@ -308,7 +307,7 @@ public sealed class JobRunsRepositoryTests : IAsyncLifetime
     [Fact]
     public async Task TryMarkFailedAsync_WritesTheRejectedAppCredentialCode_WhichTheSchemaCheckMustAdmit()
     {
-        var runId = await SeedRunAsync(JobRunStatuses.Running, SeqOfAFreshRun, UpdatedJustNow);
+        var runId = await SeedRunAsync(JobRunStatuses.Running, SeqOfAFreshRun, TimeSpan.Zero);
         var repository = new JobRunsRepository(_database.DataSource);
         var failure = new JobFailure(JobErrorCodes.PsnCredentialRejected, Generated.NewErrorMessage());
 
@@ -323,7 +322,7 @@ public sealed class JobRunsRepositoryTests : IAsyncLifetime
     [Fact]
     public async Task TryMarkSucceededAsync_OnARunCancelledWhileTheWorkerWasStillBusy_LeavesTheCancelledOutcome()
     {
-        var runId = await SeedRunAsync(JobRunStatuses.Cancelled, SeqOfAFreshRun, UpdatedJustNow);
+        var runId = await SeedRunAsync(JobRunStatuses.Cancelled, SeqOfAFreshRun, TimeSpan.Zero);
         var repository = new JobRunsRepository(_database.DataSource);
 
         var marked = await repository.TryMarkSucceededAsync(
@@ -340,7 +339,7 @@ public sealed class JobRunsRepositoryTests : IAsyncLifetime
     [Fact]
     public async Task TryMarkFailedAsync_OnARunCancelledWhileTheWorkerWasStillBusy_LeavesTheCancelledOutcome()
     {
-        var runId = await SeedRunAsync(JobRunStatuses.Cancelled, SeqOfAFreshRun, UpdatedJustNow);
+        var runId = await SeedRunAsync(JobRunStatuses.Cancelled, SeqOfAFreshRun, TimeSpan.Zero);
         var repository = new JobRunsRepository(_database.DataSource);
         var failure = new JobFailure(JobErrorCodes.Unexpected, Generated.NewErrorMessage());
 
@@ -358,7 +357,7 @@ public sealed class JobRunsRepositoryTests : IAsyncLifetime
     public async Task TryMarkRateLimitedAsync_OnARunCancelledWhileTheWorkerWasStillBusy_BumpsNoSeqSoNoContinuationIsQueued()
     {
         var seqBefore = Generated.NewJobSeq();
-        var runId = await SeedRunAsync(JobRunStatuses.Cancelled, seqBefore, UpdatedJustNow);
+        var runId = await SeedRunAsync(JobRunStatuses.Cancelled, seqBefore, TimeSpan.Zero);
         var repository = new JobRunsRepository(_database.DataSource);
 
         var newSeq = await repository.TryMarkRateLimitedAsync(
@@ -394,7 +393,7 @@ public sealed class JobRunsRepositoryTests : IAsyncLifetime
     [Fact]
     public async Task ReapExpiredLeasesAsync_LeavesALapsedRunThatWasUpdatedRecently_BecauseThatIsTheRedeliveryWindow()
     {
-        var runId = await SeedRunAsync(JobRunStatuses.Running, SeqOfAFreshRun, UpdatedJustNow);
+        var runId = await SeedRunAsync(JobRunStatuses.Running, SeqOfAFreshRun, TimeSpan.Zero);
         await SetLeaseAsync(runId, LapsedLease);
         var repository = new JobRunsRepository(_database.DataSource);
 
@@ -434,7 +433,7 @@ public sealed class JobRunsRepositoryTests : IAsyncLifetime
     public async Task GetAsync_ForASeededRun_ReadsBackTheKindStatusSeqAndSummary()
     {
         var seededSeq = Generated.NewJobSeq();
-        var runId = await SeedRunAsync(JobRunStatuses.Running, seededSeq, UpdatedJustNow);
+        var runId = await SeedRunAsync(JobRunStatuses.Running, seededSeq, TimeSpan.Zero);
         var repository = new JobRunsRepository(_database.DataSource);
         var keptValue = Generated.NewFieldValue();
         await repository.TryMarkSucceededAsync(

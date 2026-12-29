@@ -6,6 +6,8 @@ using Microsoft.Extensions.Azure;
 
 public sealed class ChurchQueueSenders
 {
+    internal const int MaxMessagesPerBatch = 100;
+
     private readonly ServiceBusClient _serviceBusClient;
     private readonly ConcurrentDictionary<string, ServiceBusSender> _senders = new(StringComparer.Ordinal);
 

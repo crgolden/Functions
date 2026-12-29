@@ -1,14 +1,10 @@
 namespace Functions.Tests.Unit;
 
-using Functions.Curator.Store;
-
 internal static class StoreCategoryProductFixtureConstants
 {
     internal const string TypeNameKey = "__typename";
 
     internal const string SkusKey = "skus";
-
-    internal const string PriceKey = StoreCategoryProduct.PriceJsonName;
 
     internal const string UpsellTextKey = "upsellText";
 
@@ -33,6 +29,8 @@ internal static class StoreCategoryProductFixtureConstants
     internal const int CentsPart = 99;
 
     internal const int ThousandsPlaceValue = 1000;
+
+    internal const int SmallestThreeDigitUnits = 100;
 
     internal const string CurrencyPrefix = "$";
 

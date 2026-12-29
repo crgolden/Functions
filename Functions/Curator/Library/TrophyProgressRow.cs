@@ -4,9 +4,9 @@ using System.Text.Json.Serialization;
 
 public sealed record TrophyProgressRow
 {
-    [JsonPropertyName("np_communication_id")]
+    [JsonPropertyName(LibraryJsonNames.NpCommunicationId)]
     public string? NpCommunicationId { get; init; }
 
-    [JsonPropertyName("percent")]
+    [JsonPropertyName(LibraryJsonNames.Percent)]
     public int Percent { get; init; }
 }

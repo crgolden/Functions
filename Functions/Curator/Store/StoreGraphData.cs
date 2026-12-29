@@ -4,9 +4,9 @@ using System.Text.Json.Serialization;
 
 public sealed record StoreGraphData
 {
-    [JsonPropertyName("productRetrieve")]
+    [JsonPropertyName(StoreJsonNames.ProductRetrieve)]
     public StoreProductNode? ProductRetrieve { get; init; }
 
-    [JsonPropertyName("categoryGridRetrieve")]
+    [JsonPropertyName(StoreJsonNames.CategoryGridRetrieve)]
     public StoreCategoryGrid? CategoryGridRetrieve { get; init; }
 }

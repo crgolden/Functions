@@ -50,7 +50,7 @@ public sealed record StoreCategoryProduct
     public IDictionary<string, JsonElement> Unmapped { get => field; init => field = value ?? new Dictionary<string, JsonElement>(StringComparer.Ordinal); } = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
 
     [JsonIgnore]
-    public string Raw { get; init; } = "{}";
+    public string Raw { get; init; } = JsonText.EmptyObject;
 
     public bool IsFullGame => string.Equals(Classification, FullGameClassification, StringComparison.Ordinal);
 

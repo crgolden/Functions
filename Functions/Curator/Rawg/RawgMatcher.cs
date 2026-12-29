@@ -7,21 +7,26 @@ public static class RawgMatcher
     public const int Ps4PlatformId = 18;
     public const int Ps5PlatformId = 187;
     public const double DefaultMatchThreshold = 0.45;
+    private const int RegexTimeoutSeconds = 5;
+    private const int PopularCharacterMinLength = 200;
+    private const int PopularCharacterDivisor = 100;
+    private const double ComparedTitleCount = 2.0;
+    private const string StraightQuote = "'";
+    private const string Hyphen = "-";
 
     private static readonly Regex TrademarkSigns = new("[™®©]", RegexOptions.None, RegexTimeout);
     private static readonly Regex Quotes = new("['’‘ʼ`]", RegexOptions.None, RegexTimeout);
     private static readonly Regex Dashes = new("[–—]", RegexOptions.None, RegexTimeout);
-    private static readonly Regex Whitespace = new(@"\s+", RegexOptions.None, RegexTimeout);
 
-    private static TimeSpan RegexTimeout => TimeSpan.FromSeconds(5);
+    private static TimeSpan RegexTimeout => TimeSpan.FromSeconds(RegexTimeoutSeconds);
 
     public static string Normalize(string title)
     {
         var normalized = TrademarkSigns.Replace(title, string.Empty);
-        normalized = Quotes.Replace(normalized, "'");
-        normalized = Dashes.Replace(normalized, "-");
-        normalized = Whitespace.Replace(normalized, " ");
-        return normalized.Trim().ToLowerInvariant();
+        normalized = Quotes.Replace(normalized, StraightQuote);
+        normalized = Dashes.Replace(normalized, Hyphen);
+        var words = normalized.Split(default(char[]), StringSplitOptions.RemoveEmptyEntries);
+        return string.Join(' ', words).ToLowerInvariant();
     }
 
     public static double Similarity(string a, string b)
@@ -35,7 +40,7 @@ public static class RawgMatcher
         }
 
         var matches = MatchedCharacterCount(normalizedA, normalizedB);
-        return 2.0 * matches / total;
+        return ComparedTitleCount * matches / total;
     }
 
     public static RawgCandidate? FindBestMatch(
@@ -107,12 +112,12 @@ public static class RawgMatcher
             indices.Add(i);
         }
 
-        if (b.Length < 200)
+        if (b.Length < PopularCharacterMinLength)
         {
             return b2j;
         }
 
-        var threshold = (b.Length / 100) + 1;
+        var threshold = (b.Length / PopularCharacterDivisor) + 1;
         foreach (var popular in b2j.Where(pair => pair.Value.Count > threshold).Select(pair => pair.Key).ToList())
         {
             b2j.Remove(popular);

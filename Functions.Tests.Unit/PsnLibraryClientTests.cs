@@ -23,7 +23,7 @@ public sealed class PsnLibraryClientTests
     public async Task EntitlementsAsync_ReturnsNothing_WhenTheLibraryIsEmpty()
     {
         // Arrange
-        var handler = StubHttpMessageHandler.Returns(Json(Page(totalResults: 0)));
+        var handler = StubHttpMessageHandler.Returns(Json(Page(totalResults: ElementCountConstants.None)));
         var session = await ReadySessionAsync(handler);
         var client = new PsnLibraryClient();
 
@@ -54,11 +54,11 @@ public sealed class PsnLibraryClientTests
     public async Task EntitlementsAsync_PagesUntilPsnReturnsAShortPage()
     {
         // Arrange
-        var secondPageCount = Random.Shared.Next(1, PsnLibraryClient.PageSize);
+        var secondPageCount = Random.Shared.Next(PsnLibraryClient.PageSize - 1) + 1;
         var total = PsnLibraryClient.PageSize + secondPageCount;
         var pages = new[]
         {
-            Json(Page(total, Entries(count: PsnLibraryClient.PageSize, firstIndex: 0))),
+            Json(Page(total, Entries(count: PsnLibraryClient.PageSize, firstIndex: FirstPageOffset))),
             Json(Page(total, Entries(count: secondPageCount, firstIndex: PsnLibraryClient.PageSize))),
         };
         var handler = StubHttpMessageHandler.Sequence(pages);
@@ -71,7 +71,7 @@ public sealed class PsnLibraryClientTests
         // Assert
         var lastIndex = PsnLibraryClient.PageSize + secondPageCount - 1;
         Assert.Equal(total, entitlements.Count);
-        Assert.Equal(EntitlementIdAt(0), entitlements[0].EntitlementId);
+        Assert.Equal(EntitlementIdAt(FirstPageOffset), entitlements[0].EntitlementId);
         Assert.Equal(EntitlementIdAt(lastIndex), entitlements[lastIndex].EntitlementId);
         Assert.Equal(pages.Length, handler.Requests.Count);
         Assert.Contains(
@@ -88,7 +88,7 @@ public sealed class PsnLibraryClientTests
     public async Task EntitlementsAsync_StopsPaging_WhenTheAccumulatedOffsetReachesTotalResults()
     {
         // Arrange
-        var handler = StubHttpMessageHandler.Sequence(Json(Page(totalResults: PsnLibraryClient.PageSize, Entries(count: PsnLibraryClient.PageSize, firstIndex: 0))));
+        var handler = StubHttpMessageHandler.Sequence(Json(Page(totalResults: PsnLibraryClient.PageSize, Entries(count: PsnLibraryClient.PageSize, firstIndex: FirstPageOffset))));
         var session = await ReadySessionAsync(handler);
         var client = new PsnLibraryClient();
 
@@ -104,10 +104,10 @@ public sealed class PsnLibraryClientTests
     public async Task EntitlementsAsync_KeepsPagingUntilAShortPage_WhenPsnOmitsTotalResults()
     {
         // Arrange
-        var secondPageCount = Random.Shared.Next(1, PsnLibraryClient.PageSize);
+        var secondPageCount = Random.Shared.Next(PsnLibraryClient.PageSize - 1) + 1;
         var pages = new[]
         {
-            Json(Page(totalResults: null, Entries(count: PsnLibraryClient.PageSize, firstIndex: 0))),
+            Json(Page(totalResults: null, Entries(count: PsnLibraryClient.PageSize, firstIndex: FirstPageOffset))),
             Json(Page(totalResults: null, Entries(count: secondPageCount, firstIndex: PsnLibraryClient.PageSize))),
         };
         var handler = StubHttpMessageHandler.Sequence(pages);
@@ -126,7 +126,7 @@ public sealed class PsnLibraryClientTests
     public async Task EntitlementsAsync_ReturnsAnEntitlementOnce_WhenAShiftingPageWindowServesItTwice()
     {
         // Arrange
-        var firstPage = Entries(count: PsnLibraryClient.PageSize, firstIndex: 0);
+        var firstPage = Entries(count: PsnLibraryClient.PageSize, firstIndex: FirstPageOffset);
         var repeatedEntitlementId = firstPage[^1].Id;
         var secondPageOnlyEntitlementId = Generated.NewEntitlementId();
         var secondPage = new[]
@@ -181,9 +181,9 @@ public sealed class PsnLibraryClientTests
     public async Task EntitlementsAsync_StopsAtTheRequestedLimit()
     {
         // Arrange
-        var requestedLimit = Random.Shared.Next(1, PsnLibraryClient.PageSize);
+        var requestedLimit = Random.Shared.Next(PsnLibraryClient.PageSize - 1) + 1;
         var totalAvailable = requestedLimit + Generated.NewEntitlementsBeyondTheLimit();
-        var handler = StubHttpMessageHandler.Sequence(Json(Page(totalResults: totalAvailable, Entries(count: requestedLimit, firstIndex: 0))));
+        var handler = StubHttpMessageHandler.Sequence(Json(Page(totalResults: totalAvailable, Entries(count: requestedLimit, firstIndex: FirstPageOffset))));
         var session = await ReadySessionAsync(handler);
         var client = new PsnLibraryClient();
 
@@ -203,7 +203,7 @@ public sealed class PsnLibraryClientTests
     public async Task EntitlementsAsync_RequestsEveryEntitlementTypeAndMetadataBlockPsnExposes()
     {
         // Arrange
-        var handler = StubHttpMessageHandler.Returns(Json(Page(totalResults: 0)));
+        var handler = StubHttpMessageHandler.Returns(Json(Page(totalResults: ElementCountConstants.None)));
         var session = await ReadySessionAsync(handler);
         var client = new PsnLibraryClient();
 
@@ -431,10 +431,10 @@ public sealed class PsnLibraryClientTests
     {
         // Arrange
         var neverMappedName = Generated.NewJsonPropertyName();
-        var neverMappedValue = Random.Shared.Next(1, 1_000);
+        var neverMappedValue = Generated.NewCount();
         var neverMappedBlockName = Generated.NewJsonPropertyName();
         var neverMappedNestedName = Generated.NewJsonPropertyName();
-        var neverMappedNestedValue = Generated.LowercaseToken(6);
+        var neverMappedNestedValue = Generated.NewLettersOnlyToken();
         var handler = StubHttpMessageHandler.Returns(Json(PageCarrying(
             new JsonObject
             {
@@ -526,7 +526,7 @@ public sealed class PsnLibraryClientTests
         Assert.Equal(total, sizes.Count);
         Assert.Equal(pages.Length, handler.Requests.Count);
         Assert.StartsWith(PsnLibraryClient.DownloadSizesUrl, handler.Requests[0].RequestUri?.OriginalString, StringComparison.Ordinal);
-        Assert.Contains(QueryPair(PsnLibraryClient.StartQueryKey, 0), handler.Requests[0].RequestUri?.Query, StringComparison.Ordinal);
+        Assert.Contains(QueryPair(PsnLibraryClient.StartQueryKey, FirstPageOffset), handler.Requests[0].RequestUri?.Query, StringComparison.Ordinal);
         Assert.Contains(QueryPair(PsnLibraryClient.StartQueryKey, PsnLibraryClient.PageSize), handler.Requests[1].RequestUri?.Query, StringComparison.Ordinal);
         Assert.Contains(QueryPair(PsnLibraryClient.SizeQueryKey, PsnLibraryClient.PageSize), handler.Requests[0].RequestUri?.Query, StringComparison.Ordinal);
         Assert.Contains(QueryPair(PsnLibraryClient.DownloadSizesFieldsQueryKey, PsnLibraryClient.DownloadSizesRequestedFields), handler.Requests[0].RequestUri?.Query, StringComparison.Ordinal);
@@ -584,7 +584,7 @@ public sealed class PsnLibraryClientTests
         // Arrange
         var empty = SizedGame(Generated.NewPs3EntitlementId()) with
         {
-            DrmDefinition = new PsnDrmDefinition { ContentType = PsnLibraryClient.GameContentType, Contents = [new PsnDrmContent { ContentSize = 0 }] },
+            DrmDefinition = new PsnDrmDefinition { ContentType = PsnLibraryClient.GameContentType, Contents = [new PsnDrmContent { ContentSize = ElementCountConstants.None }] },
         };
 
         // Act
@@ -618,10 +618,10 @@ public sealed class PsnLibraryClientTests
             },
             PsnWireFormat);
 
-    private static string SinglePage(PsnEntitlementPayload entitlement) => Page(1, entitlement);
+    private static string SinglePage(PsnEntitlementPayload entitlement) => Page(ElementCountConstants.Single, entitlement);
 
     private static string PageWithoutTheEntitlementsKey() =>
-        new JsonObject { [PsnEntitlementsResponse.TotalResultsPropertyName] = 0 }.ToJsonString();
+        new JsonObject { [PsnEntitlementsResponse.TotalResultsPropertyName] = ElementCountConstants.None }.ToJsonString();
 
     private static string PageCarrying(JsonObject entitlement)
     {
@@ -661,7 +661,7 @@ public sealed class PsnLibraryClientTests
 
     private static InMemoryPsnTokenStore SeededStore()
     {
-        var expiresInSeconds = Random.Shared.Next(1, 90_000);
+        var expiresInSeconds = Generated.NewExpiresInSeconds();
         var store = new InMemoryPsnTokenStore();
         store.SaveAsync(
             new PsnTokenResponse
@@ -683,7 +683,7 @@ public sealed class PsnLibraryClientTests
 
     private static string TokenEndpointJson(string accessToken)
     {
-        var expiresInSeconds = Random.Shared.Next(1, 90_000);
+        var expiresInSeconds = Generated.NewExpiresInSeconds();
         return JsonSerializer.Serialize(new PsnTokenEndpointResponse
         {
             AccessToken = accessToken,

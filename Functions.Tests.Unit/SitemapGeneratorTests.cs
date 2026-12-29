@@ -19,6 +19,8 @@ using static Functions.Tests.Unit.SitemapProtocolFixtureConstants;
 [Trait("Category", "Unit")]
 public sealed class SitemapGeneratorTests
 {
+    private const int FirstChunkNumber = 1;
+
     private static readonly string BaseUrl = Generated.NewWebsite();
 
     private static readonly string SlugPrefix = $"church{Guid.NewGuid():N}-";
@@ -85,7 +87,7 @@ public sealed class SitemapGeneratorTests
         var indexUpload = Assert.Single(uploads, u => string.Equals(u.BlobName, SitemapGenerator.IndexBlobName, StringComparison.Ordinal));
 
         var chunkUpload = Assert.Single(chunkUploads);
-        Assert.Equal(ChunkBlobName(1), chunkUpload.BlobName);
+        Assert.Equal(ChunkBlobName(FirstChunkNumber), chunkUpload.BlobName);
         Assert.Equal(SitemapGenerator.GzipContentType, chunkUpload.ContentType);
         var chunkXml = Gunzip(chunkUpload.Bytes);
         Assert.Equal(SitemapGenerator.UrlsPerChunk, CountOccurrences(chunkXml, SitemapGenerator.UrlElement));
@@ -97,8 +99,8 @@ public sealed class SitemapGeneratorTests
 
         Assert.Equal(SitemapGenerator.XmlContentType, indexUpload.ContentType);
         var indexXml = Encoding.UTF8.GetString(indexUpload.Bytes);
-        Assert.Equal(1, CountOccurrences(indexXml, SitemapGenerator.SitemapElement));
-        Assert.Contains(ChunkLocation(1), indexXml, StringComparison.Ordinal);
+        Assert.Equal(ElementCountConstants.Single, CountOccurrences(indexXml, SitemapGenerator.SitemapElement));
+        Assert.Contains(ChunkLocation(FirstChunkNumber), indexXml, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -126,7 +128,7 @@ public sealed class SitemapGeneratorTests
         Assert.Equal(SitemapGenerator.UrlsPerChunk, CountOccurrences(firstChunkXml, SitemapGenerator.UrlElement));
 
         var secondChunkXml = Gunzip(chunkUploads[1].Bytes);
-        Assert.Equal(1, CountOccurrences(secondChunkXml, SitemapGenerator.UrlElement));
+        Assert.Equal(ElementCountConstants.Single, CountOccurrences(secondChunkXml, SitemapGenerator.UrlElement));
         Assert.Contains(Markup.Element(LocElement, ChurchUrl(overflowChurchIndex)), secondChunkXml, StringComparison.Ordinal);
 
         var indexUpload = Assert.Single(uploads, u => string.Equals(u.BlobName, SitemapGenerator.IndexBlobName, StringComparison.Ordinal));
@@ -143,7 +145,7 @@ public sealed class SitemapGeneratorTests
     {
         // Arrange
         var connection = new FakeDbConnection();
-        connection.Enqueue(FakeDbCommand.WithReader(BuildSlugTable(0)));
+        connection.Enqueue(FakeDbCommand.WithReader(BuildSlugTable(ElementCountConstants.None)));
 
         var (containerMock, uploads, _) = BuildContainer([]);
         var sitemapGenerator = BuildGenerator(connection, containerMock);
@@ -152,9 +154,9 @@ public sealed class SitemapGeneratorTests
         await sitemapGenerator.Run(new TimerInfo(), TestContext.Current.CancellationToken);
 
         // Assert
-        var chunkUpload = Assert.Single(uploads, u => string.Equals(u.BlobName, ChunkBlobName(1), StringComparison.Ordinal));
+        var chunkUpload = Assert.Single(uploads, u => string.Equals(u.BlobName, ChunkBlobName(FirstChunkNumber), StringComparison.Ordinal));
         var chunkXml = Gunzip(chunkUpload.Bytes);
-        Assert.Equal(1, CountOccurrences(chunkXml, SitemapGenerator.UrlElement));
+        Assert.Equal(ElementCountConstants.Single, CountOccurrences(chunkXml, SitemapGenerator.UrlElement));
         Assert.Contains(HomepageEntry(), chunkXml, StringComparison.Ordinal);
     }
 
@@ -163,9 +165,9 @@ public sealed class SitemapGeneratorTests
     {
         // Arrange
         var previousChunkCount = Generated.NewPreviousSitemapChunkCount();
-        var currentChunkCount = ChunksFor(0);
+        var currentChunkCount = ChunksFor(ElementCountConstants.None);
         var connection = new FakeDbConnection();
-        connection.Enqueue(FakeDbCommand.WithReader(BuildSlugTable(0)));
+        connection.Enqueue(FakeDbCommand.WithReader(BuildSlugTable(ElementCountConstants.None)));
 
         var (containerMock, _, deleted) = BuildContainer(
             [.. Enumerable.Range(1, previousChunkCount).Select(ChunkBlobName)]);
@@ -187,7 +189,7 @@ public sealed class SitemapGeneratorTests
     {
         // Arrange
         var connection = new FakeDbConnection();
-        connection.Enqueue(FakeDbCommand.WithReader(BuildSlugTable(1)));
+        connection.Enqueue(FakeDbCommand.WithReader(BuildSlugTable(ElementCountConstants.Single)));
         var (containerMock, uploads, _) = BuildContainer([]);
         var sitemapGenerator = BuildGenerator(connection, containerMock);
         var expectedChurchLastmod = ChurchUpdatedAt.ToString(SitemapGenerator.LastModDateFormat, CultureInfo.InvariantCulture);
@@ -201,7 +203,7 @@ public sealed class SitemapGeneratorTests
             expectedChurchLastmod,
             ChurchUpdatedAt.ToString(SitemapGenerator.LastModDateFormat, NonGregorianCalendarCulture));
 
-        var chunkXml = Gunzip(Assert.Single(uploads, u => string.Equals(u.BlobName, ChunkBlobName(1), StringComparison.Ordinal)).Bytes);
+        var chunkXml = Gunzip(Assert.Single(uploads, u => string.Equals(u.BlobName, ChunkBlobName(FirstChunkNumber), StringComparison.Ordinal)).Bytes);
         Assert.Contains(Markup.Element(LastModElement, expectedTodayLastmod), chunkXml, StringComparison.Ordinal);
         Assert.Contains(Markup.Element(LastModElement, expectedChurchLastmod), chunkXml, StringComparison.Ordinal);
 
@@ -317,16 +319,6 @@ public sealed class SitemapGeneratorTests
         return reader.ReadToEnd();
     }
 
-    private static int CountOccurrences(string haystack, string needle)
-    {
-        var count = 0;
-        var index = 0;
-        while ((index = haystack.IndexOf(needle, index, StringComparison.Ordinal)) >= 0)
-        {
-            count++;
-            index += needle.Length;
-        }
-
-        return count;
-    }
+    private static int CountOccurrences(string haystack, string needle) =>
+        haystack.Split(needle).Length - 1;
 }

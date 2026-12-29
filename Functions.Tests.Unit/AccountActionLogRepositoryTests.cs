@@ -8,6 +8,8 @@ using Functions.Tests.Unit.TestSupport;
 [Trait("Category", "Unit")]
 public sealed class AccountActionLogRepositoryTests
 {
+    private const int BodyHasNotRun = -1;
+
     private static readonly Func<Exception, string?> NoPlannedStops = static _ => null;
 
     [Fact]
@@ -18,7 +20,7 @@ public sealed class AccountActionLogRepositoryTests
         var repository = new AccountActionLogRepository(auditDb);
         var identitySub = Guid.NewGuid();
         var bodyResult = Guid.NewGuid();
-        var rowsWhenTheBodyRan = -1;
+        var rowsWhenTheBodyRan = BodyHasNotRun;
 
         // Act
         var result = await repository.RecordAsync(
@@ -35,7 +37,7 @@ public sealed class AccountActionLogRepositoryTests
 
         // Assert
         Assert.Equal(bodyResult, result);
-        Assert.Equal(1, rowsWhenTheBodyRan);
+        Assert.Equal(ElementCountConstants.Single, rowsWhenTheBodyRan);
         var begin = auditDb.ExecutedCommands[0];
         Assert.Equal(AccountActionLogRepository.OutcomeStarted, begin.Parameters[CuratorSqlParameters.Outcome].Value);
         Assert.Equal(identitySub, begin.Parameters[CuratorSqlParameters.IdentitySub].Value);
@@ -104,7 +106,7 @@ public sealed class AccountActionLogRepositoryTests
         var repository = new AccountActionLogRepository(auditDb);
         var runId = Guid.NewGuid();
         var identitySub = Guid.NewGuid();
-        var remainingCount = Random.Shared.Next(1, 100);
+        var remainingCount = Generated.NewCount();
         var pause = ContinuationScheduledException.TimeBudgetExhausted(remainingCount);
 
         // Act
@@ -232,7 +234,7 @@ public sealed class AccountActionLogRepositoryTests
     {
         // Arrange
         var auditDb = new FakeDbDataSource();
-        auditDb.Enqueue(FakeDbCommand.WithNonQueryResult(0));
+        auditDb.Enqueue(FakeDbCommand.ThatAffectsNoRows());
         var repository = new AccountActionLogRepository(auditDb);
         var unstartedLogId = Guid.NewGuid();
 
@@ -252,7 +254,7 @@ public sealed class AccountActionLogRepositoryTests
         var logId = Guid.NewGuid();
         var auditDb = new FakeDbDataSource();
         auditDb.Enqueue(FakeDbCommand.WithScalarResult(logId));
-        auditDb.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        auditDb.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         return auditDb;
     }
 }

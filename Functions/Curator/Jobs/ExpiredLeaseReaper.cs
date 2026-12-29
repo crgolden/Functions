@@ -11,8 +11,13 @@ public sealed class ExpiredLeaseReaper
 
     internal const string EnabledSetting = "CuratorJobReaperEnabled";
 
+    internal const string Schedule = "0 0 * * * *";
+
     private const string ReaperSkippedEvent = "curator.jobs.reaper-skipped";
     private const string LeasesReapedEvent = "curator.jobs.leases-reaped";
+    private const string DisabledDetail = $"{EnabledSetting} is false.";
+    private const string RunCountTagName = "run.count";
+    private const string RunIdsTagName = "run.ids";
 
     private readonly JobRunsRepository _repository;
     private readonly bool _enabled;
@@ -30,13 +35,13 @@ public sealed class ExpiredLeaseReaper
 
     [Function(nameof(ExpiredLeaseReaper))]
     public async Task Run(
-        [TimerTrigger("0 0 * * * *")] TimerInfo timer,
+        [TimerTrigger(Schedule)] TimerInfo timer,
         CancellationToken cancellationToken)
     {
         if (!_enabled)
         {
             Telemetry.Tracing.RecordHandledFailure(
-                ReaperSkippedEvent, $"{EnabledSetting} is false.");
+                ReaperSkippedEvent, DisabledDetail);
             return;
         }
 
@@ -52,8 +57,8 @@ public sealed class ExpiredLeaseReaper
         _telemetry.LeasesReaped(reaped.Count);
         Telemetry.Tracing.RecordEvent(LeasesReapedEvent, new ActivityTagsCollection
         {
-            { "run.count", reaped.Count },
-            { "run.ids", string.Join(", ", reaped) },
+            { RunCountTagName, reaped.Count },
+            { RunIdsTagName, string.Join(", ", reaped) },
         });
     }
 }

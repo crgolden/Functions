@@ -5,13 +5,13 @@ using System.Text.Json.Serialization;
 
 public sealed record StoreGraphResponse
 {
-    [JsonPropertyName("data")]
+    [JsonPropertyName(StoreJsonNames.Data)]
     public StoreGraphData? Data { get; init; }
 
-    [JsonPropertyName("message")]
+    [JsonPropertyName(StoreJsonNames.Message)]
     public string? Message { get; init; }
 
-    [JsonPropertyName("errors")]
+    [JsonPropertyName(StoreJsonNames.Errors)]
     [AllowNull]
     public IReadOnlyList<StoreGraphError> Errors { get => field; init => field = value ?? []; } = [];
 }

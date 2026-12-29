@@ -12,6 +12,7 @@ public class DeduplicationJob
     internal const double MilesPerDegreeLatitude = 69.1;
     internal const double WinklerPrefixScale = 0.1;
     internal const int WinklerMaxPrefixLength = 4;
+    internal const string Schedule = "0 0 4 * * *";
 
     private const double JaroWinklerThreshold = 0.85;
     private const int MaxStackallocMatchFlags = 256;
@@ -28,6 +29,28 @@ public class DeduplicationJob
         )
         """;
 
+    private const double EarthRadiusMiles = 3958.8;
+    private const double EarthDiameterMiles = EarthRadiusMiles + EarthRadiusMiles;
+    private const double HalfAngle = 0.5;
+    private const double RadiansPerDegree = Math.PI / 180.0;
+    private const double MismatchesPerTransposition = 2.0;
+    private const double JaroComponentCount = 3.0;
+    private const double MinLongitudeScale = 0.01;
+    private const int JaroWindowDivisor = 2;
+    private const int IdColumn = 0;
+    private const int NameColumn = 1;
+    private const int LatitudeColumn = 2;
+    private const int LongitudeColumn = 3;
+
+    private const string CandidateChurchesSql = """
+        SELECT [Id], [CanonicalName], [Latitude], [Longitude]
+        FROM [dbo].[Churches]
+        WHERE [IsActive] = 1 AND NOT ([Latitude] = 0 AND [Longitude] = 0)
+          AND [Street] NOT LIKE 'PO BOX%' AND [Street] NOT LIKE 'P O BOX%'
+          AND [Street] NOT LIKE 'P.O. BOX%' AND [Street] NOT LIKE 'P.O BOX%'
+        ORDER BY [CreatedAt] DESC
+        """;
+
     private static readonly (int LatOffset, int LonOffset)[] ForwardNeighborCells = [(0, 1), (1, -1), (1, 0), (1, 1)];
     private static readonly JsonSerializerOptions SuggestionFormat = new();
 
@@ -40,7 +63,7 @@ public class DeduplicationJob
 
     [Function(nameof(DeduplicationJob))]
     public async Task Run(
-        [TimerTrigger("0 0 4 * * *")] TimerInfo timer,
+        [TimerTrigger(Schedule)] TimerInfo timer,
         CancellationToken cancellationToken = default)
     {
         if (_dbConnection.State == ConnectionState.Closed)
@@ -86,19 +109,18 @@ public class DeduplicationJob
 
     internal static double HaversineDistance(double lat1, double lon1, double lat2, double lon2)
     {
-        const double R = 3958.8;
         var dLat = ToRad(lat2 - lat1);
         var dLon = ToRad(lon2 - lon1);
-        var a = (Math.Sin(dLat / 2) * Math.Sin(dLat / 2))
-                + (Math.Cos(ToRad(lat1)) * Math.Cos(ToRad(lat2)) * Math.Sin(dLon / 2) * Math.Sin(dLon / 2));
-        return R * 2 * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1 - a));
+        var a = (Math.Sin(dLat * HalfAngle) * Math.Sin(dLat * HalfAngle))
+                + (Math.Cos(ToRad(lat1)) * Math.Cos(ToRad(lat2)) * Math.Sin(dLon * HalfAngle) * Math.Sin(dLon * HalfAngle));
+        return EarthDiameterMiles * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1 - a));
     }
 
-    internal static double ToRad(double deg) => deg * (Math.PI / 180.0);
+    internal static double ToRad(double deg) => deg * RadiansPerDegree;
 
     private static int FindMatches(string s1, string s2, Span<bool> s1Matches, Span<bool> s2Matches)
     {
-        var matchWindow = (Math.Max(s1.Length, s2.Length) / 2) - 1;
+        var matchWindow = (Math.Max(s1.Length, s2.Length) / JaroWindowDivisor) - 1;
         var matches = 0;
         for (var i = 0; i < s1.Length; i++)
         {
@@ -151,7 +173,7 @@ public class DeduplicationJob
     private static double ComputeJaroScore(int s1Length, int s2Length, int matches, int transpositions)
     {
         var mD = (double)matches;
-        return ((mD / s1Length) + (mD / s2Length) + ((mD - (transpositions / 2.0)) / mD)) / 3.0;
+        return ((mD / s1Length) + (mD / s2Length) + ((mD - (transpositions / MismatchesPerTransposition)) / mD)) / JaroComponentCount;
     }
 
     private static int CommonPrefixLength(string s1, string s2)
@@ -174,7 +196,7 @@ public class DeduplicationJob
         List<(Guid Id, string Name, double Lat, double Lng)> churches)
     {
         var latCellDegrees = MaxDistanceMiles / MilesPerDegreeLatitude;
-        var cosFloor = Math.Max(0.01, churches.Min(c => Math.Cos(ToRad(Math.Abs(c.Lat)))));
+        var cosFloor = Math.Max(MinLongitudeScale, churches.Min(c => Math.Cos(ToRad(Math.Abs(c.Lat)))));
         return (latCellDegrees, latCellDegrees / cosFloor);
     }
 
@@ -270,19 +292,12 @@ public class DeduplicationJob
     private async Task<List<(Guid Id, string Name, double Lat, double Lng)>> LoadCandidateChurchesAsync(CancellationToken ct)
     {
         await using var cmd = _dbConnection.CreateCommand();
-        cmd.CommandText = """
-            SELECT [Id], [CanonicalName], [Latitude], [Longitude]
-            FROM [dbo].[Churches]
-            WHERE [IsActive] = 1 AND NOT ([Latitude] = 0 AND [Longitude] = 0)
-              AND [Street] NOT LIKE 'PO BOX%' AND [Street] NOT LIKE 'P O BOX%'
-              AND [Street] NOT LIKE 'P.O. BOX%' AND [Street] NOT LIKE 'P.O BOX%'
-            ORDER BY [CreatedAt] DESC
-            """;
+        cmd.CommandText = CandidateChurchesSql;
         await using var reader = await cmd.ExecuteReaderAsync(ct);
         var churches = new List<(Guid Id, string Name, double Lat, double Lng)>();
         while (await reader.ReadAsync(ct))
         {
-            churches.Add(((Guid)reader[0], ((string)reader[1]).ToLowerInvariant(), (double)reader[2], (double)reader[3]));
+            churches.Add(((Guid)reader[IdColumn], ((string)reader[NameColumn]).ToLowerInvariant(), (double)reader[LatitudeColumn], (double)reader[LongitudeColumn]));
         }
 
         await reader.CloseAsync();

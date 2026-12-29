@@ -8,13 +8,37 @@ using Microsoft.Azure.Functions.Worker;
 
 public sealed class ConfidenceWorker
 {
+    internal const string FunctionName = "CalculateConfidenceScore";
+    private const string UpdateScoreSql = "UPDATE [dbo].[Churches] SET [ConfidenceScore] = @Score, [UpdatedAt] = @Now WHERE [Id] = @Id";
+
+    private const string ScoringInputsSql = """
+        SELECT [CanonicalName], [City], [State], [Zip], [Latitude], [Longitude],
+               [PhoneNumber], [Website], [EmailAddress], [DenominationId], [WorshipStyle], [LastVerifiedAt],
+               (SELECT COUNT(1) FROM [dbo].[ChurchAttributes] WHERE [ChurchId] = @Id) AS [AttributeCount]
+        FROM [dbo].[Churches] WHERE [Id] = @Id
+        """;
+
+    private const int CanonicalNameColumn = 0;
+    private const int CityColumn = 1;
+    private const int StateColumn = 2;
+    private const int ZipColumn = 3;
+    private const int LatitudeColumn = 4;
+    private const int LongitudeColumn = 5;
+    private const int PhoneNumberColumn = 6;
+    private const int WebsiteColumn = 7;
+    private const int EmailAddressColumn = 8;
+    private const int DenominationIdColumn = 9;
+    private const int WorshipStyleColumn = 10;
+    private const int LastVerifiedAtColumn = 11;
+    private const int AttributeCountColumn = 12;
+
     private readonly DbConnection _dbConnection;
 
     public ConfidenceWorker(DbConnection dbConnection) => _dbConnection = dbConnection;
 
-    [Function("CalculateConfidenceScore")]
+    [Function(FunctionName)]
     public async Task Run(
-        [ServiceBusTrigger("confidence-requests", Connection = "ServiceBusConnection", AutoCompleteMessages = false)]
+        [ServiceBusTrigger(ChurchQueueNames.ConfidenceRequests, Connection = TriggerSettings.ServiceBusConnection, AutoCompleteMessages = false)]
         ServiceBusReceivedMessage message,
         ServiceBusMessageActions messageActions,
         CancellationToken cancellationToken = default)
@@ -45,7 +69,7 @@ public sealed class ConfidenceWorker
         var score = ConfidenceScoreCalculator.Calculate(scoring.Inputs, scoring.AttributeCount);
 
         await using var updateCmd = _dbConnection.CreateCommand();
-        updateCmd.CommandText = "UPDATE [dbo].[Churches] SET [ConfidenceScore] = @Score, [UpdatedAt] = @Now WHERE [Id] = @Id";
+        updateCmd.CommandText = UpdateScoreSql;
         updateCmd.AddParam(ChurchSqlParameters.Score, score);
         updateCmd.AddParam(ChurchSqlParameters.Now, DateTimeOffset.UtcNow);
         updateCmd.AddParam(ChurchSqlParameters.Id, churchId);
@@ -55,12 +79,7 @@ public sealed class ConfidenceWorker
     private async Task<(ConfidenceInputs Inputs, int AttributeCount)?> LoadScoringInputsAsync(Guid churchId, CancellationToken ct)
     {
         await using var cmd = _dbConnection.CreateCommand();
-        cmd.CommandText = """
-            SELECT [CanonicalName], [City], [State], [Zip], [Latitude], [Longitude],
-                   [PhoneNumber], [Website], [EmailAddress], [DenominationId], [WorshipStyle], [LastVerifiedAt],
-                   (SELECT COUNT(1) FROM [dbo].[ChurchAttributes] WHERE [ChurchId] = @Id) AS [AttributeCount]
-            FROM [dbo].[Churches] WHERE [Id] = @Id
-            """;
+        cmd.CommandText = ScoringInputsSql;
         cmd.AddParam(ChurchSqlParameters.Id, churchId);
         await using var reader = await cmd.ExecuteReaderAsync(ct);
         if (!await reader.ReadAsync(ct))
@@ -69,18 +88,18 @@ public sealed class ConfidenceWorker
         }
 
         var inputs = new ConfidenceInputs(
-            reader[0] as string,
-            reader[1] as string,
-            reader[2] as string,
-            reader[3] as string,
-            reader[4] is double lat ? lat : 0,
-            reader[5] is double lng ? lng : 0,
-            reader[6] as string,
-            reader[7] as string,
-            reader[8] as string,
-            reader[9] is Guid,
-            reader[10] is int ws ? ws : 0,
-            reader.IsDBNull(11) ? null : reader.GetFieldValue<DateTimeOffset>(11));
-        return (inputs, reader[12] is int attributeCount ? attributeCount : 0);
+            reader[CanonicalNameColumn] as string,
+            reader[CityColumn] as string,
+            reader[StateColumn] as string,
+            reader[ZipColumn] as string,
+            reader[LatitudeColumn] is double lat ? lat : 0,
+            reader[LongitudeColumn] is double lng ? lng : 0,
+            reader[PhoneNumberColumn] as string,
+            reader[WebsiteColumn] as string,
+            reader[EmailAddressColumn] as string,
+            reader[DenominationIdColumn] is Guid,
+            reader[WorshipStyleColumn] is int ws ? ws : 0,
+            reader.IsDBNull(LastVerifiedAtColumn) ? null : reader.GetFieldValue<DateTimeOffset>(LastVerifiedAtColumn));
+        return (inputs, reader[AttributeCountColumn] is int attributeCount ? attributeCount : 0);
     }
 }

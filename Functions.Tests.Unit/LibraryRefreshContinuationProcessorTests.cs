@@ -91,7 +91,7 @@ public sealed class LibraryRefreshContinuationProcessorTests
         harness.LibraryDb.Enqueue(FakeDbCommand.WithReader(
             ContinuationTable((gameId, Generated.NewGameTitle(), Generated.NewTitleId(TitlePlatform.Ps4TitleIdPrefix), false))));
         harness.EnrichmentDb.Enqueue(FakeDbCommand.WithReader(new DataTable()));
-        harness.EnrichmentDb.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        harness.EnrichmentDb.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         var runId = Guid.NewGuid();
         harness.JobRunsDb.Enqueue(FakeDbCommand.WithReader(RunTable(
             runId,
@@ -167,7 +167,7 @@ public sealed class LibraryRefreshContinuationProcessorTests
             DBNull.Value,
             JobRunStatuses.RateLimited,
             DBNull.Value,
-            1,
+            Generated.NewJobSeq(),
             resultSummaryJson);
         return table;
     }

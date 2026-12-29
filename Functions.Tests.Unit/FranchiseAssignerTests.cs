@@ -10,8 +10,8 @@ public sealed class FranchiseAssignerTests
     public void AssignFranchise_WithNoMatchingRule_ReturnsNull()
     {
         // Arrange
-        var keyword = Generated.NewTokenFromFirstHalfOfAlphabet(6);
-        var titleSharingNoCharactersWithTheKeyword = Generated.NewTokenFromSecondHalfOfAlphabet(10);
+        var keyword = Generated.NewFirstAlphabeticalName();
+        var titleSharingNoCharactersWithTheKeyword = Generated.NewLastAlphabeticalName();
         var unmatchedFranchise = Generated.NewFranchiseName();
         var rules = new List<FranchiseRule>
         {
@@ -29,8 +29,8 @@ public sealed class FranchiseAssignerTests
     public void AssignFranchise_ReturnsTheLowestPriorityMatchingRule()
     {
         // Arrange
-        var broadKeyword = Generated.LowercaseToken(7);
-        var narrowKeyword = $"{Generated.LowercaseToken(5)} {broadKeyword}";
+        var broadKeyword = Generated.NewLettersOnlyToken();
+        var narrowKeyword = $"{Generated.NewLettersOnlyToken()} {broadKeyword}";
         var winningPriority = Generated.NewRulePriority();
         var losingPriority = winningPriority + 1;
         var narrowFranchise = Generated.NewFranchiseName();
@@ -40,7 +40,7 @@ public sealed class FranchiseAssignerTests
             new(Generated.NewFranchiseRuleId(), broadKeyword, broadFranchise, losingPriority),
             new(Generated.NewFranchiseRuleId(), narrowKeyword, narrowFranchise, winningPriority),
         };
-        var titleMatchingBothRules = $"{narrowKeyword} {Generated.LowercaseToken(6)}";
+        var titleMatchingBothRules = $"{narrowKeyword} {Generated.NewLettersOnlyToken()}";
 
         // Act
         var franchise = FranchiseAssigner.AssignFranchise(titleMatchingBothRules, rules);
@@ -53,7 +53,7 @@ public sealed class FranchiseAssignerTests
     public void AssignFranchise_LowercasesTheTitleSoLowercaseStoredPatternsMatch()
     {
         // Arrange
-        var lowercaseKeyword = Generated.LowercaseToken(6);
+        var lowercaseKeyword = Generated.NewLettersOnlyToken();
         var expectedFranchise = Generated.NewFranchiseName();
         var rules = new List<FranchiseRule>
         {
@@ -61,7 +61,7 @@ public sealed class FranchiseAssignerTests
         };
 
         var uppercaseTitleContainingTheKeyword =
-            $"{lowercaseKeyword.ToUpperInvariant()} {Generated.LowercaseToken(7).ToUpperInvariant()}";
+            $"{lowercaseKeyword.ToUpperInvariant()} {Generated.NewLettersOnlyToken().ToUpperInvariant()}";
 
         // Act
         var franchise = FranchiseAssigner.AssignFranchise(uppercaseTitleContainingTheKeyword, rules);
@@ -74,14 +74,14 @@ public sealed class FranchiseAssignerTests
     public void AssignFranchise_WithAYearAnchoredPattern_SkipsATitleWhoseWordIsNotFollowedByAYear()
     {
         // Arrange
-        var word = Generated.LowercaseToken(4);
+        var word = Generated.NewLettersOnlyToken();
         var yearAnchoredPattern = $"{WordBoundary}{word} {FourDigitRun}{WordBoundary}";
         var rules = new List<FranchiseRule>
         {
             new(Generated.NewFranchiseRuleId(), yearAnchoredPattern, Generated.NewFranchiseName(), Generated.NewRulePriority()),
         };
         var titleWhoseWordIsFollowedByASubtitleNotAYear =
-            $"{word.ToUpperInvariant()}: {Generated.LowercaseToken(9)}";
+            $"{word.ToUpperInvariant()}: {Generated.NewLettersOnlyToken()}";
 
         // Act
         var franchise = FranchiseAssigner.AssignFranchise(titleWhoseWordIsFollowedByASubtitleNotAYear, rules);
@@ -94,7 +94,7 @@ public sealed class FranchiseAssignerTests
     public void AssignFranchise_WithAYearAnchoredPattern_StillMatchesATitleCarryingAFourDigitYear()
     {
         // Arrange
-        var word = Generated.LowercaseToken(4);
+        var word = Generated.NewLettersOnlyToken();
         var yearAnchoredPattern = $"{WordBoundary}{word} {FourDigitRun}{WordBoundary}";
         var expectedFranchise = Generated.NewFranchiseName();
         var rules = new List<FranchiseRule>
@@ -114,15 +114,15 @@ public sealed class FranchiseAssignerTests
     public void AssignFranchise_WithoutATrailingWordBoundary_MatchesATitleThatContinuesPastThePattern()
     {
         // Arrange
-        var firstWord = Generated.LowercaseToken(3);
-        var secondWord = Generated.LowercaseToken(2);
+        var firstWord = Generated.NewLettersOnlyToken();
+        var secondWord = Generated.NewLettersOnlyToken();
         var patternWithoutATrailingBoundary = $"{WordBoundary}{firstWord} {secondWord}";
         var expectedFranchise = Generated.NewFranchiseName();
         var rules = new List<FranchiseRule>
         {
             new(Generated.NewFranchiseRuleId(), patternWithoutATrailingBoundary, expectedFranchise, Generated.NewRulePriority()),
         };
-        var titleThatContinuesPastThePattern = $"{firstWord} {secondWord}{Generated.LowercaseToken(3)}";
+        var titleThatContinuesPastThePattern = $"{firstWord} {secondWord}{Generated.NewLettersOnlyToken()}";
 
         // Act
         var franchise = FranchiseAssigner.AssignFranchise(titleThatContinuesPastThePattern, rules);
@@ -135,15 +135,15 @@ public sealed class FranchiseAssignerTests
     public void AssignFranchise_WithTheOptionalSeparatorPattern_MatchesATitleWrittenWithAnUnderscore()
     {
         // Arrange
-        var left = Generated.LowercaseToken(5);
-        var right = Generated.LowercaseToken(4);
+        var left = Generated.NewLettersOnlyToken();
+        var right = Generated.NewLettersOnlyToken();
         var optionalSeparatorPattern = $"{left}.?{right}";
         var expectedFranchise = Generated.NewFranchiseName();
         var rules = new List<FranchiseRule>
         {
             new(Generated.NewFranchiseRuleId(), optionalSeparatorPattern, expectedFranchise, Generated.NewRulePriority()),
         };
-        var titleWrittenWithAnUnderscoreSeparator = $"{left}_{right}{Generated.LowercaseToken(2)}";
+        var titleWrittenWithAnUnderscoreSeparator = $"{left}_{right}{Generated.NewLettersOnlyToken()}";
 
         // Act
         var franchise = FranchiseAssigner.AssignFranchise(titleWrittenWithAnUnderscoreSeparator, rules);

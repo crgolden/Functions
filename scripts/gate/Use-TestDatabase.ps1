@@ -1,18 +1,22 @@
 [string[]]$Command = @($args)
+$script:noCommandMessage = 'Use-TestDatabase.ps1 was given no command to run'
+$script:localSettingsFile = 'Functions/local.settings.json'
+$script:noSettingsMessage = "CuratorTestDatabaseConnection is not in the environment and $script:localSettingsFile does not exist"
+$script:missingSettingMessage = "CuratorTestDatabaseConnection is missing from the environment and from $script:localSettingsFile"
 if (-not $Command.Count) {
-    Write-Host 'Use-TestDatabase.ps1 was given no command to run'
+    Write-Host $script:noCommandMessage
     exit 1
 }
 $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 if ([string]::IsNullOrWhiteSpace($env:CuratorTestDatabaseConnection)) {
-    $localSettingsPath = Join-Path $repo 'Functions\local.settings.json'
+    $localSettingsPath = Join-Path $repo $script:localSettingsFile
     if (-not (Test-Path -LiteralPath $localSettingsPath)) {
-        Write-Host 'CuratorTestDatabaseConnection is not in the environment and Functions/local.settings.json does not exist'
+        Write-Host $script:noSettingsMessage
         exit 1
     }
     $env:CuratorTestDatabaseConnection = (Get-Content -LiteralPath $localSettingsPath -Raw | ConvertFrom-Json).Values.CuratorTestDatabaseConnection
     if ([string]::IsNullOrWhiteSpace($env:CuratorTestDatabaseConnection)) {
-        Write-Host 'CuratorTestDatabaseConnection is missing from the environment and from Functions/local.settings.json'
+        Write-Host $script:missingSettingMessage
         exit 1
     }
 }

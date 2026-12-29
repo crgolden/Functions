@@ -9,8 +9,8 @@ public sealed class SlugHelperTests
     public void ToSlug_TwoWords_JoinsThemWithOneDashAndLowersThem()
     {
         // Arrange
-        var firstWord = Generated.LowercaseToken(6);
-        var secondWord = Generated.LowercaseToken(8);
+        var firstWord = Generated.NewLettersOnlyToken();
+        var secondWord = Generated.NewLettersOnlyToken();
 
         // Act
         var slug = SlugHelper.ToSlug($"{firstWord.ToUpperInvariant()} {secondWord.ToUpperInvariant()}");
@@ -36,7 +36,7 @@ public sealed class SlugHelperTests
     public void ToSlug_LeadingSeparators_AreDropped()
     {
         // Arrange
-        var word = Generated.LowercaseToken(7);
+        var word = Generated.NewLettersOnlyToken();
 
         // Act
         var slug = SlugHelper.ToSlug($"{Generated.NewBlankRun()}{word}");
@@ -49,8 +49,8 @@ public sealed class SlugHelperTests
     public void ToSlug_ARunOfPunctuationBetweenWords_CollapsesToOneDash()
     {
         // Arrange
-        var firstWord = Generated.LowercaseToken(6);
-        var secondWord = Generated.LowercaseToken(8);
+        var firstWord = Generated.NewLettersOnlyToken();
+        var secondWord = Generated.NewLettersOnlyToken();
         var punctuationRun = Generated.NewPunctuationRun();
 
         // Act
@@ -64,8 +64,8 @@ public sealed class SlugHelperTests
     public void ToSlug_TrailingSeparators_AreDropped()
     {
         // Arrange
-        var firstWord = Generated.LowercaseToken(6);
-        var secondWord = Generated.LowercaseToken(8);
+        var firstWord = Generated.NewLettersOnlyToken();
+        var secondWord = Generated.NewLettersOnlyToken();
 
         // Act
         var slug = SlugHelper.ToSlug($"{firstWord} {secondWord}!");

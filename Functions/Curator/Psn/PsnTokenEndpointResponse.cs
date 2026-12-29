@@ -4,17 +4,17 @@ using System.Text.Json.Serialization;
 
 public sealed record PsnTokenEndpointResponse
 {
-    [JsonPropertyName("access_token")]
+    [JsonPropertyName(PsnJsonNames.AccessToken)]
     public string? AccessToken { get; init; }
 
-    [JsonPropertyName("refresh_token")]
+    [JsonPropertyName(PsnJsonNames.RefreshToken)]
     public string? RefreshToken { get; init; }
 
-    [JsonPropertyName("expires_in")]
+    [JsonPropertyName(PsnJsonNames.ExpiresIn)]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public double? ExpiresIn { get; init; }
 
-    [JsonPropertyName("refresh_token_expires_in")]
+    [JsonPropertyName(PsnJsonNames.RefreshTokenExpiresIn)]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public double? RefreshTokenExpiresIn { get; init; }
 }

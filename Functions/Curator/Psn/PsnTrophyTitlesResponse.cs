@@ -5,13 +5,13 @@ using System.Text.Json.Serialization;
 
 public sealed record PsnTrophyTitlesResponse
 {
-    [JsonPropertyName("trophyTitles")]
+    [JsonPropertyName(PsnJsonNames.TrophyTitles)]
     [AllowNull]
     public IReadOnlyList<PsnTrophyTitle> TrophyTitles { get => field; init => field = value ?? []; } = [];
 
-    [JsonPropertyName("nextOffset")]
+    [JsonPropertyName(PsnJsonNames.NextOffset)]
     public int? NextOffset { get; init; }
 
-    [JsonPropertyName("totalItemCount")]
+    [JsonPropertyName(PsnJsonNames.TotalItemCount)]
     public int? TotalItemCount { get; init; }
 }

@@ -138,7 +138,7 @@ public sealed class StoreGatewayClientTests
     public async Task ProductAsync_ReportsTheStoreUnusable_WhenTheBodyIsLiteralNull()
     {
         // Arrange
-        var handler = StubHttpMessageHandler.Returns(JsonResponse.Ok(JsonResponse.NullLiteral));
+        var handler = StubHttpMessageHandler.Returns(JsonResponse.Ok(JsonSyntaxFixtureConstants.NullLiteral));
         var client = new StoreGatewayClient(new HttpClient(handler), ConfiguredSettings());
 
         // Act
@@ -224,7 +224,7 @@ public sealed class StoreGatewayClientTests
 
         // Act
         var page = await new StoreGatewayClient(new HttpClient(handler), ConfiguredSettings()).CategoryPageAsync(
-            categoryId, 0, StoreCatalogCrawlWorker.PageSize, TestContext.Current.CancellationToken);
+            categoryId, ElementCountConstants.None, StoreCatalogCrawlWorker.PageSize, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(grid.ReportingName, page.ReportingName);
@@ -246,7 +246,7 @@ public sealed class StoreGatewayClientTests
 
         // Act
         var page = await new StoreGatewayClient(new HttpClient(handler), settings).CategoryPageAsync(
-            categoryId, 0, StoreCatalogCrawlWorker.PageSize, TestContext.Current.CancellationToken);
+            categoryId, ElementCountConstants.None, StoreCatalogCrawlWorker.PageSize, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(reportingName, page.ReportingName);
@@ -277,7 +277,7 @@ public sealed class StoreGatewayClientTests
         // Act
         var exception = await Record.ExceptionAsync(
             () => new StoreGatewayClient(new HttpClient(handler), settings).CategoryPageAsync(
-                categoryId, 0, StoreCatalogCrawlWorker.PageSize, TestContext.Current.CancellationToken));
+                categoryId, ElementCountConstants.None, StoreCatalogCrawlWorker.PageSize, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<StoreQueryRotatedException>(exception);
@@ -296,7 +296,7 @@ public sealed class StoreGatewayClientTests
         // Act
         var exception = await Record.ExceptionAsync(
             () => new StoreGatewayClient(new HttpClient(handler), ConfiguredSettings()).CategoryPageAsync(
-                categoryId, 0, StoreCatalogCrawlWorker.PageSize, TestContext.Current.CancellationToken));
+                categoryId, ElementCountConstants.None, StoreCatalogCrawlWorker.PageSize, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<HttpRequestException>(exception);

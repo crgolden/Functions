@@ -27,7 +27,7 @@ public sealed class GenreServiceTests
         var mostSpecificGenre = Generated.NewGenre();
         var lessSpecificGenre = Generated.NewGenre();
         var unrankedGenre = Generated.NewGenre();
-        var mostSpecificRank = Random.Shared.Next(0, 5);
+        var mostSpecificRank = Generated.NewGenrePriorityRank();
         var lessSpecificRank = mostSpecificRank + Generated.NewPositiveRankGap();
         var priorities = new Dictionary<string, int>(StringComparer.Ordinal)
         {

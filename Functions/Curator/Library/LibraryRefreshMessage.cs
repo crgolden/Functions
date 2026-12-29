@@ -7,12 +7,12 @@ using JetBrains.Annotations;
 [UsedImplicitly(ImplicitUseTargetFlags.WithMembers)]
 public sealed record LibraryRefreshMessage : ICuratorJobMessage
 {
-    [JsonPropertyName("run_id")]
+    [JsonPropertyName(LibraryJsonNames.RunId)]
     public required Guid RunId { get; init; }
 
-    [JsonPropertyName("identity_sub")]
+    [JsonPropertyName(LibraryJsonNames.IdentitySub)]
     public required Guid IdentitySub { get; init; }
 
-    [JsonPropertyName("seq")]
+    [JsonPropertyName(LibraryJsonNames.Seq)]
     public int Seq { get; init; }
 }

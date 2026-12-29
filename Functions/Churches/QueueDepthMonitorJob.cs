@@ -7,6 +7,10 @@ using Microsoft.Extensions.Azure;
 
 public sealed class QueueDepthMonitorJob
 {
+    internal const string Schedule = "0 */15 * * * *";
+    internal const string MonitorCancelledEvent = "servicebus.monitor-cancelled";
+    internal const string AdminRequestFailedEvent = "servicebus.admin-auth-failed";
+
     internal static readonly string[] QueueNames =
     [
         ChurchQueueNames.Email,
@@ -29,7 +33,7 @@ public sealed class QueueDepthMonitorJob
 
     [Function(nameof(QueueDepthMonitorJob))]
     public Task Run(
-        [TimerTrigger("0 */15 * * * *")] TimerInfo timer,
+        [TimerTrigger(Schedule)] TimerInfo timer,
         CancellationToken cancellationToken = default) =>
         Task.WhenAll(QueueNames.Select(queue => RecordQueueDepthAsync(queue, cancellationToken)));
 
@@ -37,7 +41,7 @@ public sealed class QueueDepthMonitorJob
     {
         if (cancellationToken.IsCancellationRequested)
         {
-            Telemetry.Tracing.RecordHandledFailure("servicebus.monitor-cancelled", queue);
+            Telemetry.Tracing.RecordHandledFailure(MonitorCancelledEvent, queue);
             return;
         }
 
@@ -48,11 +52,11 @@ public sealed class QueueDepthMonitorJob
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            Telemetry.Tracing.RecordHandledFailure("servicebus.monitor-cancelled", queue);
+            Telemetry.Tracing.RecordHandledFailure(MonitorCancelledEvent, queue);
         }
         catch (RequestFailedException ex)
         {
-            Telemetry.Tracing.RecordHandledFailure("servicebus.admin-auth-failed", $"{queue}: {ex.Message}");
+            Telemetry.Tracing.RecordHandledFailure(AdminRequestFailedEvent, $"{queue}: {ex.Message}");
         }
     }
 }

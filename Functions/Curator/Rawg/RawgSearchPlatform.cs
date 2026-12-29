@@ -6,9 +6,9 @@ using JetBrains.Annotations;
 [UsedImplicitly(ImplicitUseTargetFlags.WithMembers)]
 public sealed record RawgSearchPlatform
 {
-    [JsonPropertyName("id")]
+    [JsonPropertyName(RawgJsonNames.Id)]
     public int? Id { get; init; }
 
-    [JsonPropertyName("name")]
+    [JsonPropertyName(RawgJsonNames.Name)]
     public string? Name { get; init; }
 }

@@ -8,6 +8,8 @@ public sealed class RedisPsnRateLimiter : IPsnRateLimiter
 
     internal const int TtlMarginSeconds = 60;
 
+    private const double MillisecondsPerSecond = 1000.0;
+
     private readonly IDatabase _database;
     private readonly RedisKey _key;
     private readonly int _maxRequests;
@@ -59,5 +61,5 @@ public sealed class RedisPsnRateLimiter : IPsnRateLimiter
             .ConfigureAwait(false);
     }
 
-    private double UnixSeconds() => _timeProvider.GetUtcNow().ToUnixTimeMilliseconds() / 1000.0;
+    private double UnixSeconds() => _timeProvider.GetUtcNow().ToUnixTimeMilliseconds() / MillisecondsPerSecond;
 }

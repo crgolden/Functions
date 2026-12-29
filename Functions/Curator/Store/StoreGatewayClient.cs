@@ -1,5 +1,6 @@
 namespace Functions.Curator.Store;
 
+using System.Globalization;
 using System.Text.Json;
 using Microsoft.AspNetCore.WebUtilities;
 
@@ -22,6 +23,10 @@ public sealed class StoreGatewayClient : IStoreGatewayClient
     internal const string OperationNameQueryKey = "operationName";
     internal const string VariablesQueryKey = "variables";
     internal const string ExtensionsQueryKey = "extensions";
+
+    private const string UnusableAnswerFormat =
+        "The storefront answered {0} with a body that is not a GraphQL response, so it said nothing about the product; " +
+        "that is the storefront being unusable, not the product being absent.";
 
     private readonly HttpClient _httpClient;
 
@@ -88,8 +93,7 @@ public sealed class StoreGatewayClient : IStoreGatewayClient
     }
 
     internal static string UnusableAnswer(string operation) =>
-        $"The storefront answered {operation} with a body that is not a GraphQL response, so it said nothing about the product; "
-        + "that is the storefront being unusable, not the product being absent.";
+        string.Format(CultureInfo.InvariantCulture, UnusableAnswerFormat, operation);
 
     internal static bool IsRotatedQuery(StoreGraphResponse response) =>
         response.Message?.Contains(NotWhitelistedFragment, StringComparison.OrdinalIgnoreCase) == true

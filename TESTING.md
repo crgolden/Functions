@@ -251,7 +251,7 @@ Both coverage reports go to SonarCloud, so code only the integration tier exerci
 
 The analysis needs the repo's SonarCloud token and project, which only maintainers have. C# is analyzed through
 `dotnet-sonarscanner` with the build between `begin` and `end`; the standalone `sonar-scanner` CLI has no C# analyzer and
-uploads an empty analysis that still succeeds. `end` needs Java (`JAVA_HOME`). `dotnet-tools.json` pins
+uploads an empty analysis that still succeeds. `end` needs Java (`JAVA_HOME`). `.config/dotnet-tools.json` pins
 `dotnet-coverage` and ReSharper's `jb`, not Coverlet, so `dotnet coverlet` is not available here.
 
 ```powershell

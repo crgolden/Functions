@@ -95,7 +95,7 @@ public sealed class EnrichmentBatchProcessorTests
             cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(0, result.EnrichedCount);
+        Assert.Equal(ElementCountConstants.None, result.EnrichedCount);
         Assert.Equal([EnrichmentProvider.Rawg], result.RejectedProviders);
         Assert.Equal([games[0].GameId, games[1].GameId], result.RemainingGameIds);
     }
@@ -165,7 +165,7 @@ public sealed class EnrichmentBatchProcessorTests
             new EnrichmentContext(service, credentials), [], [], cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(0, result.EnrichedCount);
+        Assert.Equal(ElementCountConstants.None, result.EnrichedCount);
         Assert.Null(result.RateLimitedProvider);
         Assert.Empty(result.RemainingGameIds);
     }
@@ -189,7 +189,7 @@ public sealed class EnrichmentBatchProcessorTests
             cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(0, result.EnrichedCount);
+        Assert.Equal(ElementCountConstants.None, result.EnrichedCount);
         Assert.Equal(JobStoppedReasons.TimeBudget, result.StoppedReason);
         Assert.Equal([games[0].GameId, games[1].GameId], result.RemainingGameIds);
         Assert.Null(result.RateLimitedProvider);
@@ -219,7 +219,7 @@ public sealed class EnrichmentBatchProcessorTests
             cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(1, result.EnrichedCount);
+        Assert.Equal(ElementCountConstants.Single, result.EnrichedCount);
         Assert.Equal(JobStoppedReasons.TimeBudget, result.StoppedReason);
         Assert.Equal([games[1].GameId], result.RemainingGameIds);
     }
@@ -239,7 +239,7 @@ public sealed class EnrichmentBatchProcessorTests
             new EnrichmentContext(service, credentials),
             games,
             [],
-            timeBudget: new JobTimeBudget(TimeSpan.FromHours(1)),
+            timeBudget: new JobTimeBudget(JobTimeBudget.Default),
             cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
@@ -278,8 +278,8 @@ public sealed class EnrichmentBatchProcessorTests
         dataSource.Enqueue(ActiveGenresReader());
         dataSource.Enqueue(OpenCriticMatchReader());
         dataSource.Enqueue(OpenCriticCursorReader());
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         dataSource.Enqueue(OpenCriticMatchReader());
         dataSource.Enqueue(SaveEnrichmentCommand());
         dataSource.Enqueue(SaveEnrichmentCommand());
@@ -384,9 +384,9 @@ public sealed class EnrichmentBatchProcessorTests
 
     private static FakeDbCommand OpenCriticMatchReader() => FakeDbCommand.WithReader(new DataTable());
 
-    private static FakeDbCommand OpenCriticCursorReader() => FakeDbCommand.WithScalarResult(0);
+    private static FakeDbCommand OpenCriticCursorReader() => FakeDbCommand.WithScalarResult(ElementCountConstants.None);
 
-    private static FakeDbCommand SaveEnrichmentCommand() => FakeDbCommand.WithNonQueryResult(1);
+    private static FakeDbCommand SaveEnrichmentCommand() => FakeDbCommand.ThatAffectsOneRow();
 
     private sealed class UnusedCatalogClient : ICatalogClient
     {

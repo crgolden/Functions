@@ -4,6 +4,8 @@ using System.Globalization;
 
 public static class ReleaseYear
 {
+    private const int YearDigitCount = 4;
+
     public static int? FromDate(DateOnly? released) => released?.Year;
 
     public static int? FromText(string? released)
@@ -13,8 +15,8 @@ public static class ReleaseYear
             return null;
         }
 
-        var prefix = released.Length >= 4 ? released[..4] : released;
-        return prefix.Length == 4 && prefix.All(char.IsAsciiDigit)
+        var prefix = released.Length >= YearDigitCount ? released[..YearDigitCount] : released;
+        return prefix.Length == YearDigitCount && prefix.All(char.IsAsciiDigit)
             ? int.Parse(prefix, CultureInfo.InvariantCulture)
             : null;
     }

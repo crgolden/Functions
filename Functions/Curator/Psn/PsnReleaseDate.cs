@@ -4,9 +4,9 @@ using System.Text.Json.Serialization;
 
 public sealed record PsnReleaseDate
 {
-    [JsonPropertyName("date")]
+    [JsonPropertyName(PsnJsonNames.Date)]
     public DateTimeOffset? Date { get; init; }
 
-    [JsonPropertyName("type")]
+    [JsonPropertyName(PsnJsonNames.Type)]
     public string? Type { get; init; }
 }

@@ -4,7 +4,7 @@ public interface IPsnTrophyClient
 {
     Task<IReadOnlyList<TrophyTitle>> TrophyTitlesAsync(
         PsnSession session,
-        int limit = 100,
+        int limit = PsnTrophyClient.DefaultTitleLimit,
         CancellationToken cancellationToken = default);
 
     Task<IReadOnlyDictionary<string, TrophyTitle>> TrophyTitlesByTitleIdAsync(

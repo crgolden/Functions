@@ -136,7 +136,7 @@ public sealed class ExtractorWorkerTests
     {
         // Act
         var result = await ExtractorWorker.ExtractFromHtmlAsync(
-            Markup.ElementWithAttribute(HtmlAnchor, HtmlHrefAttribute, MailtoScheme, Generated.NewLettersOnlyToken()),
+            Markup.ElementWithAttribute(HtmlAnchor, HtmlHrefAttribute, ExtractorWorker.MailtoPrefix, Generated.NewLettersOnlyToken()),
             Generated.NewWebsite());
 
         // Assert
@@ -227,7 +227,7 @@ public sealed class ExtractorWorkerTests
 
         // Act
         var result = await ExtractorWorker.ExtractFromHtmlAsync(
-            Markup.ElementWithAttribute(HtmlAnchor, HtmlHrefAttribute, $"{MailtoScheme}{emailAddress}", Generated.NewLettersOnlyToken()),
+            Markup.ElementWithAttribute(HtmlAnchor, HtmlHrefAttribute, $"{ExtractorWorker.MailtoPrefix}{emailAddress}", Generated.NewLettersOnlyToken()),
             Generated.NewWebsite());
 
         // Assert
@@ -253,7 +253,7 @@ public sealed class ExtractorWorkerTests
     {
         // Arrange
         var (worker, _, _) = BuildWorker(html: null);
-        var message = ServiceBusModelFactory.ServiceBusReceivedMessage(body: BinaryData.FromString(JsonResponse.NullLiteral));
+        var message = ServiceBusModelFactory.ServiceBusReceivedMessage(body: BinaryData.FromString(JsonSyntaxFixtureConstants.NullLiteral));
         var actions = new Mock<ServiceBusMessageActions>(MockBehavior.Strict);
         actions
             .Setup(a => a.DeadLetterMessageAsync(message, null, DeadLetterReasons.MalformedPayload, null, It.IsAny<CancellationToken>()))
@@ -271,7 +271,7 @@ public sealed class ExtractorWorkerTests
     {
         // Arrange
         var (worker, geocodingSender, enrichmentSender) = BuildWorker(html: null);
-        var message = ServiceBusModelFactory.ServiceBusReceivedMessage(body: BinaryData.FromString(JsonResponse.NullLiteral));
+        var message = ServiceBusModelFactory.ServiceBusReceivedMessage(body: BinaryData.FromString(JsonSyntaxFixtureConstants.NullLiteral));
         var actions = new Mock<ServiceBusMessageActions>(MockBehavior.Strict);
         actions
             .Setup(a => a.DeadLetterMessageAsync(message, null, DeadLetterReasons.MalformedPayload, null, It.IsAny<CancellationToken>()))

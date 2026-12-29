@@ -47,7 +47,7 @@ public sealed class LeasedJobRunnerTests
         // Arrange
         var dataSource = new FakeDbDataSource();
         var runner = NewRunner(dataSource);
-        var message = ServiceBusModelFactory.ServiceBusReceivedMessage(body: BinaryData.FromString(JsonResponse.EmptyObject));
+        var message = ServiceBusModelFactory.ServiceBusReceivedMessage(body: BinaryData.FromString(JsonSyntaxFixtureConstants.EmptyObject));
         var actions = DeadLetteringActions(message, LeasedJobRunner.MalformedPayload);
 
         // Act
@@ -136,7 +136,7 @@ public sealed class LeasedJobRunnerTests
         var runner = NewRunner(dataSource);
         var message = MessageFor(RunId, NewJobRunSeq());
         var actions = CompletingActions(message);
-        var retryAfterSeconds = Random.Shared.Next(60, 7200);
+        var retryAfterSeconds = Generated.NewRetryAfterSeconds();
 
         // Act
         await runner.RunAsync<EnrichmentRunMessage>(
@@ -755,7 +755,7 @@ public sealed class LeasedJobRunnerTests
         dataSource.Enqueue(FakeDbCommand.WithScalarResult(RunId));
         var runner = NewRunner(dataSource);
         var message = MessageFor(RunId, NewJobRunSeq());
-        var retryAfterSeconds = Random.Shared.Next(60, 7200);
+        var retryAfterSeconds = Generated.NewRetryAfterSeconds();
 
         // Act
         await runner.RunAsync<EnrichmentRunMessage>(
@@ -1037,7 +1037,7 @@ public sealed class LeasedJobRunnerTests
             typeof(string),
             typeof(int),
             typeof(string));
-        table.Rows.Add(RunId, JobRunKinds.Enrichment, DBNull.Value, status, (object?)error ?? DBNull.Value, 0, DBNull.Value);
+        table.Rows.Add(RunId, JobRunKinds.Enrichment, DBNull.Value, status, (object?)error ?? DBNull.Value, Generated.NewJobRunSeq(), DBNull.Value);
         return table;
     }
 }

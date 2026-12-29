@@ -125,7 +125,7 @@ public sealed class PsnSessionTests
     public void ConfigureDefaults_AppliesEveryHeaderAndTimeoutPsnExpects()
     {
         // Arrange
-        using var client = new HttpClient();
+        using var client = new HttpClient(StubHttpMessageHandler.Throws(new InvalidOperationException(Generated.NewErrorMessage())));
 
         // Act
         PsnSession.ConfigureDefaults(client);
@@ -185,8 +185,8 @@ public sealed class PsnSessionTests
     public async Task RunWithReauthAsync_WhenOperationSucceeds_InvokesItExactlyOnce()
     {
         // Arrange
-        var expectedResult = Random.Shared.Next(1, 10_000);
-        var calls = 0;
+        var expectedResult = Generated.NewCount();
+        var calls = ElementCountConstants.None;
         var session = new PsnSession(null, null, NullPsnRateLimiter.Unthrottled);
 
         // Act
@@ -208,7 +208,7 @@ public sealed class PsnSessionTests
     {
         // Arrange
         var rejectionMessage = Generated.NewRejectionMessage();
-        var calls = 0;
+        var calls = ElementCountConstants.None;
         var session = new PsnSession(null, null, NullPsnRateLimiter.Unthrottled);
 
         // Act
@@ -231,7 +231,7 @@ public sealed class PsnSessionTests
     {
         // Arrange
         var session = new PsnSession(Generated.NewNpsso(), null, NullPsnRateLimiter.Unthrottled);
-        var succeededResult = Random.Shared.Next(1, 10_000);
+        var succeededResult = Generated.NewCount();
         var operation = new RejectedOnceOperation<int>(() => succeededResult);
 
         // Act
@@ -250,7 +250,7 @@ public sealed class PsnSessionTests
         // Arrange
         var session = new PsnSession(Generated.NewNpsso(), null, NullPsnRateLimiter.Unthrottled);
         var rejectionPrefix = Generated.NewRejectionMessage();
-        var calls = 0;
+        var calls = ElementCountConstants.None;
 
         // Act
         var exception = await Record.ExceptionAsync(() => session.RunWithReauthAsync<int>(
@@ -280,7 +280,7 @@ public sealed class PsnSessionTests
             httpClient: new HttpClient(handler),
             cancellationToken: TestContext.Current.CancellationToken);
         var rejectionPrefix = Generated.NewRejectionMessage();
-        var calls = 0;
+        var calls = ElementCountConstants.None;
 
         // Act
         var exception = await Record.ExceptionAsync(() => session.RunWithReauthAsync<int>(
@@ -340,7 +340,7 @@ public sealed class PsnSessionTests
             rateLimiter: NullPsnRateLimiter.Unthrottled,
             httpClient: new HttpClient(handler),
             cancellationToken: TestContext.Current.CancellationToken);
-        var calls = 0;
+        var calls = ElementCountConstants.None;
 
         // Act
         var exception = await Record.ExceptionAsync(() => session.RunWithReauthAsync<int>(
@@ -714,7 +714,7 @@ public sealed class PsnSessionTests
                 AccessToken = Generated.NewAccessToken(),
                 RefreshToken = refreshToken,
                 ExpiresIn = Generated.NewExpiresInSeconds(),
-                AccessTokenExpiresAt = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds(),
+                AccessTokenExpiresAt = Generated.NewUnexpiredAccessTokenExpiry(),
             },
             TestContext.Current.CancellationToken);
         return store;
@@ -765,7 +765,7 @@ public sealed class PsnSessionTests
         public Task<T> InvokeAsync()
         {
             Calls++;
-            if (Calls == 1)
+            if (Calls == ElementCountConstants.Single)
             {
                 throw new PsnAuthException(Generated.NewRejectionMessage());
             }

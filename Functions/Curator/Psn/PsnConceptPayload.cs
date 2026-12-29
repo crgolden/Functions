@@ -5,44 +5,44 @@ using System.Text.Json.Serialization;
 
 public sealed record PsnConceptPayload
 {
-    [JsonPropertyName("id")]
+    [JsonPropertyName(PsnJsonNames.Id)]
     [JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)]
     public long? Id { get; init; }
 
-    [JsonPropertyName("name")]
+    [JsonPropertyName(PsnJsonNames.Name)]
     public string? Name { get; init; }
 
-    [JsonPropertyName("type")]
+    [JsonPropertyName(PsnJsonNames.Type)]
     public string? Type { get; init; }
 
-    [JsonPropertyName("publisherName")]
+    [JsonPropertyName(PsnJsonNames.PublisherName)]
     public string? PublisherName { get; init; }
 
-    [JsonPropertyName("minimumAge")]
+    [JsonPropertyName(PsnJsonNames.MinimumAge)]
     [JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)]
     public int? MinimumAge { get; init; }
 
-    [JsonPropertyName("releaseDate")]
+    [JsonPropertyName(PsnJsonNames.ReleaseDate)]
     public PsnReleaseDate? ReleaseDate { get; init; }
 
-    [JsonPropertyName("contentRating")]
+    [JsonPropertyName(PsnJsonNames.ContentRating)]
     public PsnContentRating? ContentRating { get; init; }
 
-    [JsonPropertyName("starRating")]
+    [JsonPropertyName(PsnJsonNames.StarRating)]
     public PsnStarRating? StarRating { get; init; }
 
-    [JsonPropertyName("genres")]
+    [JsonPropertyName(PsnJsonNames.Genres)]
     [AllowNull]
     public IReadOnlyList<string> Genres { get => field; init => field = value ?? []; } = [];
 
-    [JsonPropertyName("titleIds")]
+    [JsonPropertyName(PsnJsonNames.TitleIds)]
     [AllowNull]
     public IReadOnlyList<string> TitleIds { get => field; init => field = value ?? []; } = [];
 
-    [JsonPropertyName("media")]
+    [JsonPropertyName(PsnJsonNames.Media)]
     public PsnConceptMedia? Media { get; init; }
 
-    [JsonPropertyName("compatibilityNotices")]
+    [JsonPropertyName(PsnJsonNames.CompatibilityNotices)]
     [AllowNull]
     public IReadOnlyList<PsnCompatibilityNotice> CompatibilityNotices { get => field; init => field = value ?? []; } = [];
 }

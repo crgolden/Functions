@@ -175,13 +175,13 @@ public sealed class LibraryRefreshProcessorTests
         var scheduled = Assert.IsType<ContinuationScheduledException>(exception);
         Assert.Equal(JobStoppedReasons.TimeBudget, scheduled.StoppedReason);
         Assert.Null(scheduled.Provider);
-        Assert.Equal(0, scheduled.RetryAfterSeconds);
+        Assert.Equal(ElementCountConstants.None, scheduled.RetryAfterSeconds);
 
         var markContinuing = harness.JobRunsDb.ExecutedCommands[0];
         var summary = Assert.IsType<LibraryRefreshContinuationSummary>(JsonSerializer.Deserialize<LibraryRefreshContinuationSummary>(
             Assert.IsType<string>(markContinuing.Parameters[CuratorSqlParameters.ResultSummary].Value)));
         Assert.Equal(JobStoppedReasons.TimeBudget, summary.StoppedReason);
-        Assert.Equal(0, summary.RetryAfterSeconds);
+        Assert.Equal(ElementCountConstants.None, summary.RetryAfterSeconds);
 
         var continuation = ContinuationOf(Assert.Single(harness.PublishedMessages));
         Assert.Equal(runId, continuation.RunId);
@@ -200,13 +200,12 @@ public sealed class LibraryRefreshProcessorTests
     private static InMemoryPsnTokenStore SeededStore()
     {
         var store = new InMemoryPsnTokenStore();
-        var lifetime = TimeSpan.FromHours(1);
         store.SaveAsync(
             new PsnTokenResponse
             {
                 AccessToken = Guid.NewGuid().ToString(),
-                ExpiresIn = (int)lifetime.TotalSeconds,
-                AccessTokenExpiresAt = DateTimeOffset.UtcNow.Add(lifetime).ToUnixTimeSeconds(),
+                ExpiresIn = Generated.NewExpiresInSeconds(),
+                AccessTokenExpiresAt = Generated.NewUnexpiredAccessTokenExpiry(),
             },
             TestContext.Current.CancellationToken);
         return store;
@@ -225,7 +224,7 @@ public sealed class LibraryRefreshProcessorTests
             PsnWireFormat);
 
     private static string NoDownloadSizes() =>
-        JsonSerializer.Serialize(new PsnCommerceEntitlementsResponse { TotalResults = 0 }, PsnWireFormat);
+        JsonSerializer.Serialize(new PsnCommerceEntitlementsResponse { TotalResults = ElementCountConstants.None }, PsnWireFormat);
 
     private static PsnEntitlementPayload OwnedGame(string title, string titleId) => new()
     {
@@ -254,7 +253,7 @@ public sealed class LibraryRefreshProcessorTests
     {
         var pullId = Guid.NewGuid();
         ingestionDb.Enqueue(FakeDbCommand.WithScalarResult(pullId));
-        ingestionDb.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        ingestionDb.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         catalogDb.Enqueue(FakeDbCommand.WithReader(new DataTable()));
         catalogDb.Enqueue(FakeDbCommand.WithReader(new DataTable()));
         catalogDb.Enqueue(FakeDbCommand.WithReader(new DataTable()));

@@ -36,7 +36,7 @@ public sealed class LibraryRepositoryTests
     {
         // Arrange
         var dataSource = new FakeDbDataSource();
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         var repository = new LibraryRepository(dataSource);
         var size = new EntitlementDownloadSize(
             Generated.NewEntitlementId(), Generated.NewTitleId(TitlePlatform.Ps4TitleIdPrefix), Generated.NewPlatformId(), Generated.NewDownloadSizeBytes());
@@ -46,7 +46,7 @@ public sealed class LibraryRepositoryTests
 
         // Assert
         var command = dataSource.ExecutedCommands[0];
-        Assert.Equal(1, written);
+        Assert.Equal(ElementCountConstants.Single, written);
         Assert.Equal(IdentitySub, command.Parameters[CuratorSqlParameters.IdentitySub].Value);
         Assert.Contains("INSERT INTO game_download_sizes", command.ExecutedSql, StringComparison.Ordinal);
         Assert.Contains("JOIN library_entries le ON le.identity_sub = @identity_sub AND le.title_id = s.title_id", command.ExecutedSql, StringComparison.Ordinal);
@@ -69,8 +69,8 @@ public sealed class LibraryRepositoryTests
         var written = await repository.UpsertDownloadSizesAsync(IdentitySub, [], TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(0, written);
-        Assert.Equal(0, dataSource.ConnectionsCreated);
+        Assert.Equal(ElementCountConstants.None, written);
+        Assert.Equal(ElementCountConstants.None, dataSource.ConnectionsCreated);
     }
 
     [Fact]
@@ -84,7 +84,7 @@ public sealed class LibraryRepositoryTests
         await UpsertAsync(repository, nativePs5: true);
 
         // Assert
-        Assert.Equal(1, dataSource.ConnectionsCreated);
+        Assert.Equal(ElementCountConstants.Single, dataSource.ConnectionsCreated);
     }
 
     [Fact]
@@ -348,7 +348,7 @@ public sealed class LibraryRepositoryTests
             IdentitySub, new Dictionary<string, int>(), TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(0, updated);
+        Assert.Equal(ElementCountConstants.None, updated);
         Assert.Empty(dataSource.ExecutedCommands);
     }
 
@@ -360,7 +360,7 @@ public sealed class LibraryRepositoryTests
         var secondTrophyTitle = NewNpCommunicationId();
         var firstPercent = NewTrophyProgress();
         var secondPercent = NewTrophyProgress();
-        var rowsUpdated = Random.Shared.Next(1, 1_000);
+        var rowsUpdated = Generated.NewCount();
         var dataSource = new FakeDbDataSource();
         dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(rowsUpdated));
         var repository = new LibraryRepository(dataSource);
@@ -399,7 +399,7 @@ public sealed class LibraryRepositoryTests
         await repository.RefreshTrophyProgressAsync(IdentitySub, progress, TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(1, dataSource.ConnectionsCreated);
+        Assert.Equal(ElementCountConstants.Single, dataSource.ConnectionsCreated);
     }
 
     private static DataTable EmptyContinuationTable()

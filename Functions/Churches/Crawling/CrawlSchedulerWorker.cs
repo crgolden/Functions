@@ -9,6 +9,18 @@ using Microsoft.Extensions.Configuration;
 
 public sealed class CrawlSchedulerWorker
 {
+    internal const string Schedule = "0 0 */6 * * *";
+
+    private const string ClaimDueCrawlSourcesSql = """
+        WITH [Due] AS (
+            SELECT TOP (@Batch) [Id], [Url], [LastStatus], [UpdatedAt] FROM [dbo].[CrawlSources]
+            WHERE [LastCrawledAt] IS NULL OR [LastCrawledAt] < @Threshold
+            ORDER BY [LastCrawledAt] ASC
+        )
+        UPDATE [Due] SET [LastStatus] = 0, [UpdatedAt] = @Now
+        OUTPUT [inserted].[Id], [inserted].[Url]
+        """;
+
     private readonly DbConnection _dbConnection;
     private readonly ChurchQueueSenders _senders;
     private readonly int _recrawlAfterDays;
@@ -27,7 +39,7 @@ public sealed class CrawlSchedulerWorker
 
     [Function(nameof(CrawlSchedulerWorker))]
     public async Task Run(
-        [TimerTrigger("0 0 */6 * * *")] TimerInfo timer,
+        [TimerTrigger(Schedule)] TimerInfo timer,
         CancellationToken cancellationToken = default)
     {
         await DispatchDueAsync(cancellationToken);
@@ -43,15 +55,7 @@ public sealed class CrawlSchedulerWorker
         var due = new List<(Guid Id, string Url)>();
         await using (var claimCmd = _dbConnection.CreateCommand())
         {
-            claimCmd.CommandText = """
-                WITH [Due] AS (
-                    SELECT TOP (@Batch) [Id], [Url], [LastStatus], [UpdatedAt] FROM [dbo].[CrawlSources]
-                    WHERE [LastCrawledAt] IS NULL OR [LastCrawledAt] < @Threshold
-                    ORDER BY [LastCrawledAt] ASC
-                )
-                UPDATE [Due] SET [LastStatus] = 0, [UpdatedAt] = @Now
-                OUTPUT [inserted].[Id], [inserted].[Url]
-                """;
+            claimCmd.CommandText = ClaimDueCrawlSourcesSql;
             claimCmd.AddParam(ChurchSqlParameters.Batch, _batchSize);
             claimCmd.AddParam(ChurchSqlParameters.Threshold, DateTimeOffset.UtcNow.AddDays(-_recrawlAfterDays));
             claimCmd.AddParam(ChurchSqlParameters.Now, DateTimeOffset.UtcNow);
@@ -71,7 +75,7 @@ public sealed class CrawlSchedulerWorker
         var messages = due
             .Select(d => new ServiceBusMessage(BinaryData.FromObjectAsJson(new { CrawlSourceId = d.Id, d.Url })))
             .ToList();
-        foreach (var batch in messages.Chunk(100))
+        foreach (var batch in messages.Chunk(ChurchQueueSenders.MaxMessagesPerBatch))
         {
             await sender.SendMessagesAsync(batch, ct);
         }

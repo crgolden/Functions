@@ -2,6 +2,7 @@ namespace Functions.Curator.Jobs;
 
 using System.Data;
 using System.Data.Common;
+using System.Globalization;
 using System.Text.Json;
 using Azure.Messaging.ServiceBus;
 using Functions.Curator.Library;
@@ -22,7 +23,41 @@ public sealed class ScheduledRefreshWorker
 
     private const string ScheduledRefreshQueue = "curator-scheduled-refresh";
     private const string UnknownCadenceError = "No refresh interval is defined for this cadence.";
-    private const string IdentitySubParameter = CuratorSqlParameters.IdentitySub;
+    private const string DiscardedEvent = "scheduled-refresh.discarded";
+    private const string SkippedActiveRunEvent = "scheduled-refresh.skipped-active-run";
+    private const string ActiveRunDetailFormat = "{0}: run {1} still {2}";
+
+    private const string LoadScheduleSql = """
+        SELECT next_run_at, consecutive_failures, paused_reason, cadence
+        FROM user_refresh_schedules
+        WHERE identity_sub = @identity_sub
+        """;
+
+    private const string LoadLatestRunSql = """
+        SELECT run_id, status, error_code
+        FROM job_runs
+        WHERE identity_sub = @identity_sub AND kind = @kind
+        ORDER BY created_at DESC
+        LIMIT 1
+        """;
+
+    private const string InsertJobRunSql = """
+        INSERT INTO job_runs (run_id, kind, identity_sub) VALUES (@run_id, @kind, @identity_sub)
+        """;
+
+    private const string AdvanceScheduleSql = """
+        UPDATE user_refresh_schedules
+        SET last_run_at = @last_run_at, next_run_at = @next_run_at, consecutive_failures = @consecutive_failures,
+            paused_reason = NULL, updated_at = now()
+        WHERE identity_sub = @identity_sub
+        """;
+
+    private const string PauseScheduleSql = """
+        UPDATE user_refresh_schedules
+        SET last_run_at = @last_run_at, consecutive_failures = @consecutive_failures,
+            paused_reason = @paused_reason, updated_at = now()
+        WHERE identity_sub = @identity_sub
+        """;
 
     private static readonly TimeSpan ScheduledForTolerance = TimeSpan.FromSeconds(1);
     private static readonly string[] TerminalStatuses =
@@ -48,7 +83,7 @@ public sealed class ScheduledRefreshWorker
 
     [Function(nameof(ScheduledRefreshWorker))]
     public async Task Run(
-        [ServiceBusTrigger(ScheduledRefreshQueue, Connection = "ServiceBusConnection", AutoCompleteMessages = false)]
+        [ServiceBusTrigger(ScheduledRefreshQueue, Connection = TriggerSettings.ServiceBusConnection, AutoCompleteMessages = false)]
         ServiceBusReceivedMessage message,
         ServiceBusMessageActions messageActions,
         CancellationToken cancellationToken = default)
@@ -70,7 +105,7 @@ public sealed class ScheduledRefreshWorker
             || schedule.Value.PausedReason is not null
             || (schedule.Value.NextRunAt - payload.ScheduledFor).Duration() > ScheduledForTolerance)
         {
-            Telemetry.Tracing.RecordHandledFailure("scheduled-refresh.discarded", payload.IdentitySub.ToString());
+            Telemetry.Tracing.RecordHandledFailure(DiscardedEvent, payload.IdentitySub.ToString());
             await ServiceBusSettlement.CompleteAsync(messageActions, message);
             return;
         }
@@ -90,7 +125,14 @@ public sealed class ScheduledRefreshWorker
         }
         else
         {
-            Telemetry.Tracing.RecordHandledFailure("scheduled-refresh.skipped-active-run", $"{payload.IdentitySub}: run {latestRun.Value.RunId} still {latestRun.Value.Status}");
+            Telemetry.Tracing.RecordHandledFailure(
+                SkippedActiveRunEvent,
+                string.Format(
+                    CultureInfo.InvariantCulture,
+                    ActiveRunDetailFormat,
+                    payload.IdentitySub,
+                    latestRun.Value.RunId,
+                    latestRun.Value.Status));
         }
 
         var now = DateTimeOffset.UtcNow;
@@ -151,12 +193,8 @@ public sealed class ScheduledRefreshWorker
         LoadScheduleAsync(Guid identitySub, CancellationToken ct)
     {
         await using var cmd = _dbConnection.CreateCommand();
-        cmd.CommandText = """
-            SELECT next_run_at, consecutive_failures, paused_reason, cadence
-            FROM user_refresh_schedules
-            WHERE identity_sub = @identity_sub
-            """;
-        cmd.AddParam(IdentitySubParameter, identitySub);
+        cmd.CommandText = LoadScheduleSql;
+        cmd.AddParam(CuratorSqlParameters.IdentitySub, identitySub);
         await using var reader = await cmd.ExecuteReaderAsync(ct);
         if (!await reader.ReadAsync(ct))
         {
@@ -164,23 +202,17 @@ public sealed class ScheduledRefreshWorker
         }
 
         return (
-            reader.GetFieldValue<DateTimeOffset>(0),
-            reader.GetInt32(1),
-            reader.IsDBNull(2) ? null : reader.GetString(2),
-            reader.GetString(3));
+            reader.GetFieldValue<DateTimeOffset>(ScheduleColumns.NextRunAt),
+            reader.GetInt32(ScheduleColumns.ConsecutiveFailures),
+            reader.IsDBNull(ScheduleColumns.PausedReason) ? null : reader.GetString(ScheduleColumns.PausedReason),
+            reader.GetString(ScheduleColumns.Cadence));
     }
 
     private async Task<(Guid RunId, string Status, string? ErrorCode)?> LoadLatestRunAsync(Guid identitySub, CancellationToken ct)
     {
         await using var cmd = _dbConnection.CreateCommand();
-        cmd.CommandText = """
-            SELECT run_id, status, error_code
-            FROM job_runs
-            WHERE identity_sub = @identity_sub AND kind = @kind
-            ORDER BY created_at DESC
-            LIMIT 1
-            """;
-        cmd.AddParam(IdentitySubParameter, identitySub);
+        cmd.CommandText = LoadLatestRunSql;
+        cmd.AddParam(CuratorSqlParameters.IdentitySub, identitySub);
         cmd.AddParam(CuratorSqlParameters.Kind, JobRunKinds.LibraryRefresh);
         await using var reader = await cmd.ExecuteReaderAsync(ct);
         if (!await reader.ReadAsync(ct))
@@ -189,9 +221,9 @@ public sealed class ScheduledRefreshWorker
         }
 
         return (
-            reader.GetGuid(0),
-            reader.GetString(1),
-            reader.IsDBNull(2) ? null : reader.GetString(2));
+            reader.GetGuid(LatestRunColumns.RunId),
+            reader.GetString(LatestRunColumns.Status),
+            reader.IsDBNull(LatestRunColumns.ErrorCode) ? null : reader.GetString(LatestRunColumns.ErrorCode));
     }
 
     private async Task DispatchLibraryRefreshAsync(Guid identitySub, CancellationToken ct)
@@ -210,12 +242,10 @@ public sealed class ScheduledRefreshWorker
     {
         await using (var cmd = _dbConnection.CreateCommand())
         {
-            cmd.CommandText = """
-                INSERT INTO job_runs (run_id, kind, identity_sub) VALUES (@run_id, @kind, @identity_sub)
-                """;
+            cmd.CommandText = InsertJobRunSql;
             cmd.AddParam(CuratorSqlParameters.RunId, runId);
             cmd.AddParam(CuratorSqlParameters.Kind, JobRunKinds.LibraryRefresh);
-            cmd.AddParam(IdentitySubParameter, identitySub);
+            cmd.AddParam(CuratorSqlParameters.IdentitySub, identitySub);
             await cmd.ExecuteNonQueryAsync(ct);
         }
 
@@ -244,16 +274,11 @@ public sealed class ScheduledRefreshWorker
         CancellationToken ct)
     {
         await using var cmd = _dbConnection.CreateCommand();
-        cmd.CommandText = """
-            UPDATE user_refresh_schedules
-            SET last_run_at = @last_run_at, next_run_at = @next_run_at, consecutive_failures = @consecutive_failures,
-                paused_reason = NULL, updated_at = now()
-            WHERE identity_sub = @identity_sub
-            """;
+        cmd.CommandText = AdvanceScheduleSql;
         cmd.AddParam(CuratorSqlParameters.LastRunAt, lastRunAt);
         cmd.AddParam(CuratorSqlParameters.NextRunAt, nextRunAt);
         cmd.AddParam(CuratorSqlParameters.ConsecutiveFailures, consecutiveFailures);
-        cmd.AddParam(IdentitySubParameter, identitySub);
+        cmd.AddParam(CuratorSqlParameters.IdentitySub, identitySub);
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
@@ -265,16 +290,26 @@ public sealed class ScheduledRefreshWorker
         CancellationToken ct)
     {
         await using var cmd = _dbConnection.CreateCommand();
-        cmd.CommandText = """
-            UPDATE user_refresh_schedules
-            SET last_run_at = @last_run_at, consecutive_failures = @consecutive_failures,
-                paused_reason = @paused_reason, updated_at = now()
-            WHERE identity_sub = @identity_sub
-            """;
+        cmd.CommandText = PauseScheduleSql;
         cmd.AddParam(CuratorSqlParameters.LastRunAt, lastRunAt);
         cmd.AddParam(CuratorSqlParameters.ConsecutiveFailures, consecutiveFailures);
         cmd.AddParam(CuratorSqlParameters.PausedReason, pausedReason);
-        cmd.AddParam(IdentitySubParameter, identitySub);
+        cmd.AddParam(CuratorSqlParameters.IdentitySub, identitySub);
         await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    private static class ScheduleColumns
+    {
+        public const int NextRunAt = 0;
+        public const int ConsecutiveFailures = 1;
+        public const int PausedReason = 2;
+        public const int Cadence = 3;
+    }
+
+    private static class LatestRunColumns
+    {
+        public const int RunId = 0;
+        public const int Status = 1;
+        public const int ErrorCode = 2;
     }
 }

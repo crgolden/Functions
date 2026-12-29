@@ -16,7 +16,7 @@ public sealed class ConfidenceScoreCalculatorTests
         var score = ConfidenceScoreCalculator.Calculate(Empty(), NoAttributes);
 
         // Assert
-        Assert.Equal(0m, score);
+        Assert.Equal(decimal.Zero, score);
     }
 
     [Fact]
@@ -37,7 +37,7 @@ public sealed class ConfidenceScoreCalculatorTests
         var score = ConfidenceScoreCalculator.Calculate(inputs, NoAttributes);
 
         // Assert
-        Assert.Equal(1.0m, score);
+        Assert.Equal(decimal.One, score);
     }
 
     [Fact]
@@ -45,7 +45,7 @@ public sealed class ConfidenceScoreCalculatorTests
     {
         // Arrange
         var inputs = Empty() with { CanonicalName = NewChurchName() };
-        var attributeCountFarAboveCap = Random.Shared.Next(50, 500);
+        var attributeCountFarAboveCap = NewCountCeiling();
 
         // Act
         var score = ConfidenceScoreCalculator.Calculate(inputs, attributeCountFarAboveCap);
@@ -59,7 +59,7 @@ public sealed class ConfidenceScoreCalculatorTests
     {
         // Arrange
         var namedInputs = Empty() with { CanonicalName = NewChurchName() };
-        var daysSinceRecentVerification = Random.Shared.Next(1, RecentVerificationMaxDays - 1);
+        var daysSinceRecentVerification = Random.Shared.Next(RecentVerificationMaxDays - 1);
         var recentlyVerified = namedInputs with
         {
             LastVerifiedAt = DateTimeOffset.UtcNow.AddDays(-daysSinceRecentVerification),
@@ -77,7 +77,7 @@ public sealed class ConfidenceScoreCalculatorTests
     {
         // Arrange
         var namedInputs = Empty() with { CanonicalName = NewChurchName() };
-        var daysSinceStaleVerification = Random.Shared.Next(RecentVerificationMaxDays + 1, RecentVerificationMaxDays + 500);
+        var daysSinceStaleVerification = RecentVerificationMaxDays + NewCount();
         var staleVerified = namedInputs with
         {
             LastVerifiedAt = DateTimeOffset.UtcNow.AddDays(-daysSinceStaleVerification),
@@ -114,5 +114,5 @@ public sealed class ConfidenceScoreCalculatorTests
     }
 
     private static ConfidenceInputs Empty() =>
-        new(null, null, null, null, 0, 0, null, null, null, false, 0, null);
+        new(null, null, null, null, default, default, null, null, null, false, default, null);
 }

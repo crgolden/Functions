@@ -2,6 +2,7 @@ namespace Functions.Churches.Crawling;
 
 using System.Data;
 using System.Data.Common;
+using System.Globalization;
 using System.Text.Json;
 using Azure.Messaging.ServiceBus;
 using Azure.Storage.Blobs;
@@ -12,6 +13,17 @@ using Microsoft.Extensions.Azure;
 public class ScraperWorker
 {
     internal const string SettleLockLostEvent = "scrape.settle-lock-lost";
+    internal const string ExpectedFailureEvent = "scrape.expected-failure";
+    internal const string UserAgent = "Mozilla/5.0 Churches-Bot/1.0";
+    internal const string BlobExtension = ".html";
+    internal const string BlobTimestampFormat = "yyyyMMddHHmmss";
+    private const int PageTimeoutSeconds = 15;
+
+    private const string UpdateCrawlStatusSql = """
+        UPDATE [dbo].[CrawlSources]
+        SET [LastCrawledAt] = @Now, [LastStatus] = @Status, [UpdatedAt] = @Now
+        WHERE [Id] = @Id
+        """;
 
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly BlobServiceClient _blobServiceClient;
@@ -32,7 +44,7 @@ public class ScraperWorker
 
     [Function(nameof(ScraperWorker))]
     public async Task Run(
-        [ServiceBusTrigger("scrape-requests", Connection = "ServiceBusConnection", AutoCompleteMessages = false)]
+        [ServiceBusTrigger(ChurchQueueNames.ScrapeRequests, Connection = TriggerSettings.ServiceBusConnection, AutoCompleteMessages = false)]
         ServiceBusReceivedMessage message,
         ServiceBusMessageActions messageActions,
         CancellationToken cancellationToken = default)
@@ -53,7 +65,7 @@ public class ScraperWorker
         catch (Exception ex) when ((ex is HttpRequestException or OperationCanceledException)
             && !cancellationToken.IsCancellationRequested)
         {
-            Telemetry.Tracing.RecordHandledFailure("scrape.expected-failure", $"{ex.GetType().Name}: {payload.Url}");
+            Telemetry.Tracing.RecordHandledFailure(ExpectedFailureEvent, $"{ex.GetType().Name}: {payload.Url}");
             await UpdateCrawlStatusAsync(payload.CrawlSourceId, CrawlStatuses.Failed, cancellationToken);
         }
         catch (Exception)
@@ -73,8 +85,8 @@ public class ScraperWorker
     private async Task ScrapeAsync(ScrapeRequest payload, CancellationToken cancellationToken)
     {
         using var httpClient = _httpClientFactory.CreateClient();
-        httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 Churches-Bot/1.0");
-        httpClient.Timeout = TimeSpan.FromSeconds(15);
+        httpClient.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgent);
+        httpClient.Timeout = TimeSpan.FromSeconds(PageTimeoutSeconds);
         var response = await httpClient.GetAsync(payload.Url, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
@@ -98,7 +110,8 @@ public class ScraperWorker
     private async Task<string> StoreBlobAsync(Guid crawlSourceId, byte[] html, CancellationToken ct)
     {
         var container = _blobServiceClient.GetBlobContainerClient(BlobContainerNames.Churches);
-        var blobName = $"{crawlSourceId}/{DateTimeOffset.UtcNow:yyyyMMddHHmmss}.html";
+        var crawledAt = DateTimeOffset.UtcNow.ToString(BlobTimestampFormat, CultureInfo.InvariantCulture);
+        var blobName = $"{crawlSourceId}/{crawledAt}{BlobExtension}";
         var blob = container.GetBlobClient(blobName);
         await blob.UploadAsync(BinaryData.FromBytes(html), overwrite: true, cancellationToken: ct);
         return blobName;
@@ -112,11 +125,7 @@ public class ScraperWorker
         }
 
         await using var cmd = _dbConnection.CreateCommand();
-        cmd.CommandText = """
-            UPDATE [dbo].[CrawlSources]
-            SET [LastCrawledAt] = @Now, [LastStatus] = @Status, [UpdatedAt] = @Now
-            WHERE [Id] = @Id
-            """;
+        cmd.CommandText = UpdateCrawlStatusSql;
         cmd.AddParam(ChurchSqlParameters.Id, crawlSourceId);
         cmd.AddParam(ChurchSqlParameters.Status, status);
         cmd.AddParam(ChurchSqlParameters.Now, DateTimeOffset.UtcNow);

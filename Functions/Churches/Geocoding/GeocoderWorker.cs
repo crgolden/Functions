@@ -7,6 +7,16 @@ using Shared.Domain;
 
 public sealed class GeocoderWorker
 {
+    internal const string UnresolvableStateEvent = "geocoder.unresolvable-state";
+    internal const string UnresolvableZipEvent = "geocoder.unresolvable-zip";
+    internal const string UnresolvableNameEvent = "geocoder.unresolvable-name";
+    internal const string UnresolvableCityEvent = "geocoder.unresolvable-city";
+    internal const string InvalidWorshipStyleEvent = "geocoder.invalid-worship-style";
+    internal const string InvalidCoordinatesEvent = "geocoder.invalid-coordinates";
+    internal const string ZipBackfillSucceeded = "success";
+    internal const string ZipBackfillFailed = "failure";
+    private const string CampusNameLabel = "CampusName";
+
     private readonly CensusGeocoder _geocoder;
     private readonly ChurchWriter _churchWriter;
     private readonly Telemetry _telemetry;
@@ -20,7 +30,7 @@ public sealed class GeocoderWorker
 
     [Function(nameof(GeocoderWorker))]
     public async Task Run(
-        [ServiceBusTrigger("geocoding-requests", Connection = "ServiceBusConnection", AutoCompleteMessages = false)]
+        [ServiceBusTrigger(ChurchQueueNames.GeocodingRequests, Connection = TriggerSettings.ServiceBusConnection, AutoCompleteMessages = false)]
         ServiceBusReceivedMessage message,
         ServiceBusMessageActions messageActions,
         CancellationToken cancellationToken = default)
@@ -35,7 +45,7 @@ public sealed class GeocoderWorker
         var normalizedState = Normalizer.NormalizeState(payload.State);
         if (normalizedState is null)
         {
-            Telemetry.Tracing.RecordHandledFailure("geocoder.unresolvable-state", $"CrawlSourceId={payload.CrawlSourceId}");
+            Telemetry.Tracing.RecordHandledFailure(UnresolvableStateEvent, $"{nameof(GeocodingRequest.CrawlSourceId)}={payload.CrawlSourceId}");
             await ServiceBusSettlement.CompleteAsync(messageActions, message);
             return;
         }
@@ -44,12 +54,12 @@ public sealed class GeocoderWorker
         if (string.IsNullOrWhiteSpace(normalizedZip) && !string.IsNullOrWhiteSpace(payload.City))
         {
             normalizedZip = await _geocoder.TryBackfillZipAsync(payload.City, normalizedState, cancellationToken);
-            _telemetry.ZipBackfillAttempted(normalizedZip is null ? "failure" : "success");
+            _telemetry.ZipBackfillAttempted(normalizedZip is null ? ZipBackfillFailed : ZipBackfillSucceeded);
         }
 
         if (string.IsNullOrWhiteSpace(normalizedZip))
         {
-            Telemetry.Tracing.RecordHandledFailure("geocoder.unresolvable-zip", $"CrawlSourceId={payload.CrawlSourceId}");
+            Telemetry.Tracing.RecordHandledFailure(UnresolvableZipEvent, $"{nameof(GeocodingRequest.CrawlSourceId)}={payload.CrawlSourceId}");
             await ServiceBusSettlement.CompleteAsync(messageActions, message);
             return;
         }
@@ -57,7 +67,7 @@ public sealed class GeocoderWorker
         var normalizedName = Normalizer.NormalizeBlank(payload.CanonicalName);
         if (normalizedName is null)
         {
-            Telemetry.Tracing.RecordHandledFailure("geocoder.unresolvable-name", $"CrawlSourceId={payload.CrawlSourceId}");
+            Telemetry.Tracing.RecordHandledFailure(UnresolvableNameEvent, $"{nameof(GeocodingRequest.CrawlSourceId)}={payload.CrawlSourceId}");
             await ServiceBusSettlement.CompleteAsync(messageActions, message);
             return;
         }
@@ -65,7 +75,7 @@ public sealed class GeocoderWorker
         var normalizedCity = Normalizer.NormalizeBlank(payload.City);
         if (normalizedCity is null)
         {
-            Telemetry.Tracing.RecordHandledFailure("geocoder.unresolvable-city", $"CrawlSourceId={payload.CrawlSourceId}");
+            Telemetry.Tracing.RecordHandledFailure(UnresolvableCityEvent, $"{nameof(GeocodingRequest.CrawlSourceId)}={payload.CrawlSourceId}");
             await ServiceBusSettlement.CompleteAsync(messageActions, message);
             return;
         }
@@ -77,7 +87,7 @@ public sealed class GeocoderWorker
             : ChurchWorshipStyles.Unknown;
         if (normalizedWorshipStyle != payload.WorshipStyle)
         {
-            Telemetry.Tracing.RecordHandledFailure("geocoder.invalid-worship-style", $"CrawlSourceId={payload.CrawlSourceId}");
+            Telemetry.Tracing.RecordHandledFailure(InvalidWorshipStyleEvent, $"{nameof(GeocodingRequest.CrawlSourceId)}={payload.CrawlSourceId}");
         }
 
         var (lat, lng) = await GeocodeAsync(payload, cancellationToken);
@@ -114,7 +124,7 @@ public sealed class GeocoderWorker
                 return (req.Latitude.Value, req.Longitude.Value);
             }
 
-            Telemetry.Tracing.RecordHandledFailure("geocoder.invalid-coordinates", $"CrawlSourceId={req.CrawlSourceId}");
+            Telemetry.Tracing.RecordHandledFailure(InvalidCoordinatesEvent, $"{nameof(GeocodingRequest.CrawlSourceId)}={req.CrawlSourceId}");
         }
 
         return await _geocoder.GeocodeAsync(req.Street, req.City, req.State, req.Zip, ct);
@@ -138,7 +148,7 @@ public sealed class GeocoderWorker
                     continue;
                 }
 
-                Telemetry.Tracing.RecordHandledFailure("geocoder.invalid-coordinates", $"CampusName={campus.Name}");
+                Telemetry.Tracing.RecordHandledFailure(InvalidCoordinatesEvent, $"{CampusNameLabel}={campus.Name}");
             }
 
             var (lat, lng) = await _geocoder.GeocodeAsync(campus.Street, campus.City, campus.State, campus.Zip, ct);
@@ -149,5 +159,6 @@ public sealed class GeocoderWorker
     }
 
     private static bool IsValidCoordinate(decimal latitude, decimal longitude) =>
-        latitude is >= -90m and <= 90m && longitude is >= -180m and <= 180m;
+        (double)latitude is >= ChurchBuilder.MinLatitude and <= ChurchBuilder.MaxLatitude
+        && (double)longitude is >= ChurchBuilder.MinLongitude and <= ChurchBuilder.MaxLongitude;
 }

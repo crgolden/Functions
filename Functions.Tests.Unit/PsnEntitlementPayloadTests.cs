@@ -3,10 +3,14 @@ namespace Functions.Tests.Unit;
 using System.Globalization;
 using System.Text.Json;
 using Functions.Curator.Psn;
+using Functions.Tests.Unit.TestSupport;
 
 [Trait("Category", "Unit")]
 public sealed class PsnEntitlementPayloadTests
 {
+    private const int AheadOfUtc = 1;
+    private const int BehindUtc = -1;
+
     [Fact]
     public void EntitlementAttributes_IsEmpty_WhenPsnOmitsTheKey()
     {
@@ -39,7 +43,7 @@ public sealed class PsnEntitlementPayloadTests
     public void Entitlements_IsEmpty_WhenPsnOmitsTheKey()
     {
         // Arrange
-        var body = JsonSerializer.Serialize(new { totalResults = 0 });
+        var body = JsonSerializer.Serialize(new { totalResults = ElementCountConstants.None });
 
         // Act
         var page = JsonSerializer.Deserialize<PsnEntitlementsResponse>(body);
@@ -67,19 +71,19 @@ public sealed class PsnEntitlementPayloadTests
     public void TotalResults_IsZero_WhenPsnSendsZero()
     {
         // Arrange
-        var body = JsonSerializer.Serialize(new { totalResults = 0 });
+        var body = JsonSerializer.Serialize(new { totalResults = ElementCountConstants.None });
 
         // Act
         var page = JsonSerializer.Deserialize<PsnEntitlementsResponse>(body);
 
         // Assert
         Assert.NotNull(page);
-        Assert.Equal(0, page.TotalResults);
+        Assert.Equal(ElementCountConstants.None, page.TotalResults);
     }
 
     [Theory]
-    [InlineData(1)]
-    [InlineData(-1)]
+    [InlineData(AheadOfUtc)]
+    [InlineData(BehindUtc)]
     public void ActiveDate_KeepsTheNonZeroOffsetPsnSent(int offsetSign)
     {
         // Arrange

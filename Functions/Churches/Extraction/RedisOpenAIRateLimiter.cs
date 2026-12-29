@@ -17,11 +17,11 @@ public sealed class RedisOpenAIRateLimiter : IOpenAIRateLimiter
 
     public const double MinSecondsBetweenCalls = WindowSeconds / DeploymentRequestsPerMinute;
 
-    public const double LostRaceWaitSeconds = MinSecondsBetweenCalls;
-
     internal const char TokenCountSeparator = ':';
 
     private const string UnavailableMessage = "The OpenAI rate-limit gate could not be reached.";
+
+    private const double MillisecondsPerSecond = 1000.0;
 
     private readonly IDatabase _database;
     private readonly int _maxRequests;
@@ -71,7 +71,7 @@ public sealed class RedisOpenAIRateLimiter : IOpenAIRateLimiter
             _ = transaction.SortedSetAddAsync(Key, Member(Guid.NewGuid(), estimatedTokens), now);
             _ = transaction.KeyExpireAsync(Key, TimeSpan.FromSeconds(WindowSeconds + TtlMarginSeconds));
             var admitted = await transaction.ExecuteAsync().ConfigureAwait(false);
-            return admitted ? null : LostRaceWaitSeconds;
+            return admitted ? null : MinSecondsBetweenCalls;
         }
         catch (Exception exception) when (IsGateUnreachable(exception))
         {
@@ -121,5 +121,5 @@ public sealed class RedisOpenAIRateLimiter : IOpenAIRateLimiter
     private bool HasRoom(int requests, long tokens, int estimatedTokens) =>
         requests < _maxRequests && tokens + estimatedTokens <= _maxTokens;
 
-    private double UnixSeconds() => _timeProvider.GetUtcNow().ToUnixTimeMilliseconds() / 1000.0;
+    private double UnixSeconds() => _timeProvider.GetUtcNow().ToUnixTimeMilliseconds() / MillisecondsPerSecond;
 }

@@ -1,5 +1,7 @@
 namespace Functions.Curator.Psn;
 
+using System.Collections.Frozen;
+
 public static class TitlePlatform
 {
     public const string Ps5 = "PS5";
@@ -26,67 +28,46 @@ public static class TitlePlatform
 
     public const string Ps4TitleIdPrefix = "CUSA";
 
-    private static readonly Dictionary<string, string> PlatformByTitleIdPrefix = new(StringComparer.Ordinal)
-    {
-        [Ps5TitleIdPrefix] = Ps5,
-        [Ps4TitleIdPrefix] = Ps4,
-        ["BLUS"] = Ps3,
-        ["BLES"] = Ps3,
-        ["BLJM"] = Ps3,
-        ["BLJS"] = Ps3,
-        ["BCUS"] = Ps3,
-        ["BCES"] = Ps3,
-        ["BCJS"] = Ps3,
-        ["BCAS"] = Ps3,
-        ["NPUB"] = Ps3,
-        ["NPEB"] = Ps3,
-        ["NPJB"] = Ps3,
-        ["NPHB"] = Ps3,
-        ["NPUA"] = Ps3,
-        ["NPEA"] = Ps3,
-        ["NPJA"] = Ps3,
-        ["NPHA"] = Ps3,
-        ["NPUO"] = Ps3,
-        ["NPEO"] = Ps3,
-        ["NPUX"] = Ps3,
-        ["NPEX"] = Ps3,
-        ["PCSA"] = PsVita,
-        ["PCSB"] = PsVita,
-        ["PCSC"] = PsVita,
-        ["PCSD"] = PsVita,
-        ["PCSE"] = PsVita,
-        ["PCSF"] = PsVita,
-        ["PCSG"] = PsVita,
-        ["PCSH"] = PsVita,
-        ["VLUS"] = PsVita,
-        ["VCUS"] = PsVita,
-        ["VCJS"] = PsVita,
-        ["VCAS"] = PsVita,
-        ["NPVA"] = PsVita,
-        ["NPVB"] = PsVita,
-        ["NPVC"] = PsVita,
-        ["NPVX"] = PsVita,
-        ["UCUS"] = Psp,
-        ["UCES"] = Psp,
-        ["UCJS"] = Psp,
-        ["UCAS"] = Psp,
-        ["ULUS"] = Psp,
-        ["ULES"] = Psp,
-        ["ULJM"] = Psp,
-        ["ULJS"] = Psp,
-        ["NPUG"] = Psp,
-        ["NPEG"] = Psp,
-        ["NPJG"] = Psp,
-        ["NPHG"] = Psp,
-        ["NPUZ"] = Psp,
-        ["NPEZ"] = Psp,
-        ["NPJZ"] = Psp,
-    };
+    private const int TitleIdPrefixLength = 4;
 
-    private static readonly HashSet<string> NonTitlePrefixes = new(StringComparer.Ordinal)
-    {
-        "SUBC", "SCEA", "NPIA", "NPUP", "NPEP", "NPJP", "NPUK", "NPEK", "NPXS", "PSNP",
-    };
+    private static readonly string[] Ps3TitleIdPrefixes =
+    [
+        "BLUS", "BLES", "BLJM", "BLJS", "BCUS", "BCES", "BCJS", "BCAS", "NPUB", "NPEB",
+        "NPJB", "NPHB", "NPUA", "NPEA", "NPJA", "NPHA", "NPUO", "NPEO", "NPUX", "NPEX",
+    ];
+
+    private static readonly string[] PsVitaTitleIdPrefixes =
+    [
+        "PCSA", "PCSB", "PCSC", "PCSD", "PCSE", "PCSF", "PCSG", "PCSH", "VLUS", "VCUS",
+        "VCJS", "VCAS", "NPVA", "NPVB", "NPVC", "NPVX",
+    ];
+
+    private static readonly string[] PspTitleIdPrefixes =
+    [
+        "UCUS", "UCES", "UCJS", "UCAS", "ULUS", "ULES", "ULJM", "ULJS", "NPUG", "NPEG",
+        "NPJG", "NPHG", "NPUZ", "NPEZ", "NPJZ",
+    ];
+
+    private static readonly Dictionary<string, string> PlatformByTitleIdPrefix =
+        PrefixesOf(Ps5, [Ps5TitleIdPrefix])
+            .Concat(PrefixesOf(Ps4, [Ps4TitleIdPrefix]))
+            .Concat(PrefixesOf(Ps3, Ps3TitleIdPrefixes))
+            .Concat(PrefixesOf(PsVita, PsVitaTitleIdPrefixes))
+            .Concat(PrefixesOf(Psp, PspTitleIdPrefixes))
+            .ToDictionary(StringComparer.Ordinal);
+
+    private static readonly FrozenSet<string> NonTitlePrefixes = FrozenSet.Create(
+        StringComparer.Ordinal,
+        "SUBC",
+        "SCEA",
+        "NPIA",
+        "NPUP",
+        "NPEP",
+        "NPJP",
+        "NPUK",
+        "NPEK",
+        "NPXS",
+        "PSNP");
 
     private static readonly Dictionary<string, string> PlatformIdAliases = new(StringComparer.Ordinal)
     {
@@ -113,6 +94,9 @@ public static class TitlePlatform
     public static string? NormalizePlatformId(string? platformId) =>
         platformId is null ? null : PlatformIdAliases.GetValueOrDefault(platformId.ToLowerInvariant());
 
+    private static IEnumerable<KeyValuePair<string, string>> PrefixesOf(string platform, string[] prefixes) =>
+        prefixes.Select(prefix => KeyValuePair.Create(prefix, platform));
+
     private static string? Prefix(string? titleId)
     {
         if (string.IsNullOrWhiteSpace(titleId))
@@ -120,6 +104,6 @@ public static class TitlePlatform
             return null;
         }
 
-        return (titleId.Length <= 4 ? titleId : titleId[..4]).ToUpperInvariant();
+        return (titleId.Length <= TitleIdPrefixLength ? titleId : titleId[..TitleIdPrefixLength]).ToUpperInvariant();
     }
 }

@@ -1,6 +1,7 @@
 namespace Functions.Tests.Unit;
 
 using Functions.Curator.Rawg;
+using Functions.Tests.Unit.TestSupport;
 using Microsoft.Extensions.Time.Testing;
 using Moq;
 using StackExchange.Redis;
@@ -8,6 +9,9 @@ using StackExchange.Redis;
 [Trait("Category", "Unit")]
 public sealed class RedisRawgRateLimiterTests
 {
+    private const int January = 1;
+    private const int FirstDayOfTheMonth = 1;
+
     private static readonly int MaxRequests = Generated.NewRequestQuota();
     private static readonly DateTimeOffset Now = Generated.NewInstantInsideAMonth();
     private static readonly string KeyText = RedisRawgRateLimiter.KeyForUser(Generated.NewIdentitySub());
@@ -62,7 +66,7 @@ public sealed class RedisRawgRateLimiterTests
     public void KeyForMonth_PutsTwoInstantsInTheSameUtcMonthOnOneBudget()
     {
         // Arrange
-        var later = Now.AddMinutes(1);
+        var later = Now.AddTicks(ClockFixtureConstants.ShortestDelayTicks);
 
         // Act
         var first = RedisRawgRateLimiter.KeyForMonth(KeyText, Now);
@@ -90,7 +94,7 @@ public sealed class RedisRawgRateLimiterTests
     public void StartOfNextMonth_RollsIntoJanuaryOfTheFollowingYear_FromDecember()
     {
         // Arrange
-        var followingNewYear = new DateTimeOffset(Now.Year + 1, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var followingNewYear = new DateTimeOffset(new DateOnly(Now.Year + 1, January, FirstDayOfTheMonth), TimeOnly.MinValue, TimeSpan.Zero);
         var instantInDecember = followingNewYear.AddSeconds(-Generated.NewSecondsInsideDecember());
 
         // Act
@@ -104,7 +108,7 @@ public sealed class RedisRawgRateLimiterTests
     public async Task TryAcquireAsync_AdmitsAndExpiresTheBudgetAfterTheMonthEnds_OnTheMonthsFirstCall()
     {
         // Arrange
-        StubIncrement(1);
+        StubIncrement(RedisFixtureConstants.OneRequest);
         StubExpire();
 
         // Act
@@ -163,8 +167,8 @@ public sealed class RedisRawgRateLimiterTests
             + "a count below the quota and both admit, which is why the sibling OpenAI limiter needs a "
             + "transaction with a length condition to do the same job over its weighted window.";
 
-        _databaseMock.Verify(d => d.StringIncrementAsync(MonthKey, 1, CommandFlags.None), Times.Once);
-        Assert.True(_databaseMock.Invocations.Count(i => i.Method.Name == nameof(IDatabase.StringIncrementAsync)) == 1, reason);
+        _databaseMock.Verify(d => d.StringIncrementAsync(MonthKey, RedisFixtureConstants.OneRequest, CommandFlags.None), Times.Once);
+        Assert.True(_databaseMock.Invocations.Count(i => i.Method.Name == nameof(IDatabase.StringIncrementAsync)) == ElementCountConstants.Single, reason);
     }
 
     private static TimeSpan ExpiryAfterTheMonthEnds() =>
@@ -176,7 +180,7 @@ public sealed class RedisRawgRateLimiterTests
 
     private void StubIncrement(long spent) =>
         _databaseMock
-            .Setup(d => d.StringIncrementAsync(MonthKey, 1, CommandFlags.None))
+            .Setup(d => d.StringIncrementAsync(MonthKey, RedisFixtureConstants.OneRequest, CommandFlags.None))
             .ReturnsAsync(spent);
 
     private void StubExpire() =>

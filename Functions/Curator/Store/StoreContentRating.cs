@@ -4,9 +4,9 @@ using System.Text.Json.Serialization;
 
 public sealed record StoreContentRating
 {
-    [JsonPropertyName("authority")]
+    [JsonPropertyName(StoreJsonNames.Authority)]
     public string? Authority { get; init; }
 
-    [JsonPropertyName("name")]
+    [JsonPropertyName(StoreJsonNames.Name)]
     public string? Name { get; init; }
 }

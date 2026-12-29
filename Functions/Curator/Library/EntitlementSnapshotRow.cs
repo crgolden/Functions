@@ -63,7 +63,7 @@ public sealed record EntitlementSnapshotRow
     public static EntitlementSnapshotRow From(EntitlementSnapshot snapshot)
     {
         using var raw = JsonDocument.Parse(
-            string.IsNullOrWhiteSpace(snapshot.Raw) ? "{}" : snapshot.Raw);
+            string.IsNullOrWhiteSpace(snapshot.Raw) ? JsonText.EmptyObject : snapshot.Raw);
 
         return new EntitlementSnapshotRow
         {

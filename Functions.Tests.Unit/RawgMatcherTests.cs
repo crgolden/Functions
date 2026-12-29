@@ -32,9 +32,9 @@ public sealed class RawgMatcherTests
     public void Normalize_FoldsEveryTypographicApostropheOntoTheAsciiOne(char apostrophe)
     {
         // Arrange
-        var owner = Generated.LowercaseToken(6);
-        var possessiveLetter = Generated.LowercaseToken(1);
-        var possession = Generated.LowercaseToken(8);
+        var owner = Generated.NewLettersOnlyToken();
+        var possessiveLetter = Generated.NewLowercaseLetter();
+        var possession = Generated.NewLettersOnlyToken();
 
         // Act
         var normalized = RawgMatcher.Normalize($"{owner}{apostrophe}{possessiveLetter} {possession}");
@@ -47,9 +47,9 @@ public sealed class RawgMatcherTests
     public void Normalize_ProducesTheSameKeyForTheAsciiAndTypographicSpellingOfThePossessive()
     {
         // Arrange
-        var owner = Generated.LowercaseToken(6);
-        var possessiveLetter = Generated.LowercaseToken(1);
-        var possession = Generated.LowercaseToken(8);
+        var owner = Generated.NewLettersOnlyToken();
+        var possessiveLetter = Generated.NewLowercaseLetter();
+        var possession = Generated.NewLettersOnlyToken();
         var ascii = RawgMatcher.Normalize($"{owner}{AsciiApostrophe}{possessiveLetter} {possession}");
 
         // Act
@@ -65,8 +65,8 @@ public sealed class RawgMatcherTests
     public void Normalize_FoldsEnAndEmDashesOntoAHyphen(char dash)
     {
         // Arrange
-        var left = Generated.LowercaseToken(6);
-        var right = Generated.LowercaseToken(8);
+        var left = Generated.NewLettersOnlyToken();
+        var right = Generated.NewLettersOnlyToken();
 
         // Act
         var normalized = RawgMatcher.Normalize($"{left} {dash} {right}");
@@ -79,8 +79,8 @@ public sealed class RawgMatcherTests
     public void Normalize_CollapsesRunsOfWhitespaceAndTrimsTheEnds()
     {
         // Arrange
-        var first = Generated.LowercaseToken(6);
-        var second = Generated.LowercaseToken(8);
+        var first = Generated.NewLettersOnlyToken();
+        var second = Generated.NewLettersOnlyToken();
 
         // Act
         var normalized = RawgMatcher.Normalize($"  {first}   {second}  ");
@@ -103,16 +103,16 @@ public sealed class RawgMatcherTests
     }
 
     [Fact]
-    public void Normalize_OfAnEmptyTitleIsEmpty() =>
-        Assert.Equal(string.Empty, RawgMatcher.Normalize(string.Empty));
+    public void Normalize_OfABlankTitleIsEmpty() =>
+        Assert.Empty(RawgMatcher.Normalize(Generated.NewBlank()));
 
     [Fact]
     public void Similarity_OfTheAsciiAndTypographicPossessiveSpellingIsExactlyOne()
     {
         // Arrange
-        var owner = Generated.LowercaseToken(6);
-        var possessiveLetter = Generated.LowercaseToken(1);
-        var possession = Generated.LowercaseToken(8);
+        var owner = Generated.NewLettersOnlyToken();
+        var possessiveLetter = Generated.NewLowercaseLetter();
+        var possession = Generated.NewLettersOnlyToken();
 
         // Act
         var ratio = RawgMatcher.Similarity(
@@ -120,7 +120,7 @@ public sealed class RawgMatcherTests
             $"{owner}{AsciiApostrophe}{possessiveLetter} {possession}");
 
         // Assert
-        Assert.Equal(1.0, ratio);
+        Assert.Equal(IdenticalTitlesRatio, ratio);
     }
 
     [Fact]
@@ -142,8 +142,8 @@ public sealed class RawgMatcherTests
     public void Similarity_OfCompletelyUnrelatedTitlesIsLow()
     {
         // Arrange
-        var title = Generated.NewTokenFromFirstHalfOfAlphabet(10);
-        var titleSharingNoCharactersWithIt = Generated.NewTokenFromSecondHalfOfAlphabet(20);
+        var title = Generated.NewFirstAlphabeticalName();
+        var titleSharingNoCharactersWithIt = Generated.NewLastAlphabeticalName();
 
         // Act
         var ratio = RawgMatcher.Similarity(title, titleSharingNoCharactersWithIt);
@@ -153,13 +153,13 @@ public sealed class RawgMatcherTests
     }
 
     [Fact]
-    public void Similarity_OfTwoEmptyTitlesIsOne()
+    public void Similarity_OfTwoBlankTitlesIsOne()
     {
         // Act
-        var ratio = RawgMatcher.Similarity(string.Empty, string.Empty);
+        var ratio = RawgMatcher.Similarity(Generated.NewBlank(), Generated.NewBlank());
 
         // Assert
-        Assert.Equal(1.0, ratio);
+        Assert.Equal(IdenticalTitlesRatio, ratio);
     }
 
     [Fact]
@@ -219,8 +219,8 @@ public sealed class RawgMatcherTests
     public void FindBestMatch_ReturnsNullWhenNoCandidateClearsTheThreshold()
     {
         // Arrange
-        var title = Generated.NewTokenFromFirstHalfOfAlphabet(12);
-        var candidateNameSharingNoCharactersWithIt = Generated.NewTokenFromSecondHalfOfAlphabet(20);
+        var title = Generated.NewFirstAlphabeticalName();
+        var candidateNameSharingNoCharactersWithIt = Generated.NewLastAlphabeticalName();
         var candidates = new[]
         {
             new RawgCandidate(

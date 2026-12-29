@@ -51,10 +51,10 @@ public sealed class BulkImportJobTests
 
     public static TheoryData<string?, string?> OsmDenominationSlugsAndTheirNames() => new()
     {
-        { RomanCatholicDenominationSlug, ChurchDenominations.RomanCatholic },
-        { CatholicDenominationSlug, ChurchDenominations.RomanCatholic },
-        { BaptistDenominationSlug, ChurchDenominations.Baptist },
-        { LutheranDenominationSlug.ToUpperInvariant(), ChurchDenominations.Lutheran },
+        { OsmDenominationSlugs.RomanCatholic, ChurchDenominations.RomanCatholic },
+        { OsmDenominationSlugs.Catholic, ChurchDenominations.RomanCatholic },
+        { OsmDenominationSlugs.Baptist, ChurchDenominations.Baptist },
+        { OsmDenominationSlugs.Lutheran.ToUpperInvariant(), ChurchDenominations.Lutheran },
         { NewDenominationName(), null },
         { null, null },
     };
@@ -163,7 +163,7 @@ public sealed class BulkImportJobTests
     public void ParseCoordinates_RejectsThePair_WhenOnlyTheLatitudeIsNonNumeric()
     {
         // Arrange
-        var nonNumericLatitude = Generated.LowercaseToken(3);
+        var nonNumericLatitude = Generated.NewLettersOnlyToken();
 
         // Act
         var (latitude, longitude) = BulkImportJob.ParseCoordinates(
@@ -220,7 +220,7 @@ public sealed class BulkImportJobTests
     public void ParseIrsCsv_EmptyCsv_YieldsNothing()
     {
         // Act
-        var results = BulkImportJob.ParseIrsCsv(string.Empty).ToList();
+        var results = BulkImportJob.ParseIrsCsv(IrsCsv([], [])).ToList();
 
         // Assert
         Assert.Empty(results);
@@ -556,7 +556,7 @@ public sealed class BulkImportJobTests
     {
         // Arrange
         var tags = AddressTags(NewChurchName(), NewCity(), NewStateCodeText(), NewZip());
-        tags[OsmTags.Denomination] = BaptistDenominationSlug;
+        tags[OsmTags.Denomination] = OsmDenominationSlugs.Baptist;
 
         // Act
         var record = Assert.Single(BulkImportJob.ParseOsm(OsmDocument(OsmElement(tags))).ToList());
@@ -677,7 +677,7 @@ public sealed class BulkImportJobTests
     {
         // Arrange
         var tags = AddressTags(NewChurchName(), NewCity(), NewStateCodeText(), NewZip());
-        tags[OsmTags.Denomination] = BaptistDenominationSlug;
+        tags[OsmTags.Denomination] = OsmDenominationSlugs.Baptist;
         tags[OsmTags.Website] = NewWebsite();
 
         // Act
@@ -795,7 +795,7 @@ public sealed class BulkImportJobTests
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         sender.Verify(
-            s => s.SendMessagesAsync(It.Is<IEnumerable<ServiceBusMessage>>(m => m.Count() == 1), It.IsAny<CancellationToken>()),
+            s => s.SendMessagesAsync(It.Is<IEnumerable<ServiceBusMessage>>(m => m.Count() == ElementCountConstants.Single), It.IsAny<CancellationToken>()),
             Times.Once);
     }
 
@@ -823,7 +823,7 @@ public sealed class BulkImportJobTests
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         sender.Verify(
-            s => s.SendMessagesAsync(It.Is<IEnumerable<ServiceBusMessage>>(m => m.Count() == 1), It.IsAny<CancellationToken>()),
+            s => s.SendMessagesAsync(It.Is<IEnumerable<ServiceBusMessage>>(m => m.Count() == ElementCountConstants.Single), It.IsAny<CancellationToken>()),
             Times.Once);
     }
 

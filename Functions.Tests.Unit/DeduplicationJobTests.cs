@@ -10,6 +10,11 @@ using Microsoft.Azure.Functions.Worker;
 [Trait("Category", "Unit")]
 public sealed class DeduplicationJobTests
 {
+    private const int OneTransposedPair = 1;
+    private const int NoTransposedPairs = 0;
+    private const int NoSharedPrefix = 0;
+    private const double PerfectScore = 1.0;
+
     private const double IdenticalScore = 1.0;
     private const double NoMatchScore = 0.0;
     private const double NoDistance = 0.0;
@@ -83,8 +88,8 @@ public sealed class DeduplicationJobTests
     public void JaroWinkler_RepeatedCharsHitAlreadyMatchedSkip_ScoresTheSwapAsOneTransposedPair()
     {
         // Arrange
-        var firstLetter = Generated.NewTokenFromFirstHalfOfAlphabet(1);
-        var secondLetter = Generated.NewTokenFromSecondHalfOfAlphabet(1);
+        var firstLetter = Generated.NewFirstAlphabeticalName()[..1];
+        var secondLetter = Generated.NewLastAlphabeticalName()[..1];
         var sharedPrefix = $"{firstLetter}{secondLetter}";
         var repeatedThenReversed = $"{sharedPrefix}{secondLetter}{firstLetter}";
         var repeatedInOrder = $"{sharedPrefix}{firstLetter}{secondLetter}";
@@ -92,7 +97,7 @@ public sealed class DeduplicationJobTests
             repeatedThenReversed.Length,
             repeatedInOrder.Length,
             matches: repeatedThenReversed.Length,
-            transposedPairs: 1,
+            transposedPairs: OneTransposedPair,
             sharedPrefixLength: sharedPrefix.Length);
 
         // Act
@@ -107,16 +112,16 @@ public sealed class DeduplicationJobTests
     {
         // Arrange
         var sharedDigits = Generated.NewDigitsOnlyToken();
-        var firstLead = Generated.NewTokenFromFirstHalfOfAlphabet(1);
-        var secondLead = Generated.NewTokenFromSecondHalfOfAlphabet(1);
+        var firstLead = Generated.NewFirstAlphabeticalName()[..1];
+        var secondLead = Generated.NewLastAlphabeticalName()[..1];
         var firstName = $"{firstLead}{sharedDigits}";
         var secondName = $"{secondLead}{sharedDigits}";
         var expectedScore = ExpectedJaroWinkler(
             firstName.Length,
             secondName.Length,
             matches: sharedDigits.Length,
-            transposedPairs: 0,
-            sharedPrefixLength: 0);
+            transposedPairs: NoTransposedPairs,
+            sharedPrefixLength: NoSharedPrefix);
 
         // Act
         var score = DeduplicationJob.JaroWinkler(firstName, secondName);
@@ -130,15 +135,15 @@ public sealed class DeduplicationJobTests
     {
         // Arrange
         var sharedPrefix = Generated.NewLettersOnlyToken();
-        var firstTail = Generated.NewTokenFromFirstHalfOfAlphabet(6);
-        var secondTail = Generated.NewTokenFromSecondHalfOfAlphabet(6);
+        var firstTail = Generated.NewFirstAlphabeticalName();
+        var secondTail = Generated.NewLastAlphabeticalName();
         var firstName = $"{sharedPrefix}{firstTail}";
         var secondName = $"{sharedPrefix}{secondTail}";
         var expectedScore = ExpectedJaroWinkler(
             firstName.Length,
             secondName.Length,
             matches: sharedPrefix.Length,
-            transposedPairs: 0,
+            transposedPairs: NoTransposedPairs,
             sharedPrefixLength: sharedPrefix.Length);
 
         // Act
@@ -370,8 +375,8 @@ public sealed class DeduplicationJobTests
         // Arrange
         var churchName = Generated.NewChurchName();
         var boundaryOffset = Generated.NewOffsetWithinHalfACell();
-        var justInsideACellBoundary = LatitudeCellDegrees * (1 - boundaryOffset);
-        var justPastACellBoundary = LatitudeCellDegrees * (1 + boundaryOffset);
+        var justInsideACellBoundary = LatitudeCellDegrees - (LatitudeCellDegrees * boundaryOffset);
+        var justPastACellBoundary = LatitudeCellDegrees + (LatitudeCellDegrees * boundaryOffset);
         var lowerBucketChurchId = Guid.NewGuid();
         var upperBucketChurchId = Guid.NewGuid();
         var table = BuildChurchTable();
@@ -400,8 +405,8 @@ public sealed class DeduplicationJobTests
     {
         // Arrange
         var boundaryOffset = Generated.NewOffsetWithinHalfACell();
-        var justInsideACellBoundary = LatitudeCellDegrees * (1 - boundaryOffset);
-        var justPastACellBoundary = LatitudeCellDegrees * (1 + boundaryOffset);
+        var justInsideACellBoundary = LatitudeCellDegrees - (LatitudeCellDegrees * boundaryOffset);
+        var justPastACellBoundary = LatitudeCellDegrees + (LatitudeCellDegrees * boundaryOffset);
 
         // Act
         var keyA = DeduplicationJob.BucketKey(
@@ -425,7 +430,7 @@ public sealed class DeduplicationJobTests
         ];
         var jaro = ratios.Sum() / ratios.Length;
         var boostedPrefixLength = Math.Min(sharedPrefixLength, DeduplicationJob.WinklerMaxPrefixLength);
-        return jaro + (boostedPrefixLength * DeduplicationJob.WinklerPrefixScale * (1 - jaro));
+        return jaro + (boostedPrefixLength * DeduplicationJob.WinklerPrefixScale * (PerfectScore - jaro));
     }
 
     private static int PairsAmong(int count) => Enumerable.Range(0, count).Sum();

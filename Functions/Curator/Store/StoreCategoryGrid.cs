@@ -7,10 +7,10 @@ public sealed record StoreCategoryGrid
 {
     internal const string ProductsJsonName = "products";
 
-    [JsonPropertyName("reportingName")]
+    [JsonPropertyName(StoreJsonNames.ReportingName)]
     public string? ReportingName { get; init; }
 
-    [JsonPropertyName("pageInfo")]
+    [JsonPropertyName(StoreJsonNames.PageInfo)]
     public StoreCategoryPageInfo? PageInfo { get; init; }
 
     [JsonPropertyName(ProductsJsonName)]

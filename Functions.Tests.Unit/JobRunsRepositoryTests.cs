@@ -79,7 +79,7 @@ public sealed class JobRunsRepositoryTests
 
         // Act
         await repository.TryBeginDeliveryAsync(
-            cancelledRunId, 0, cancellationToken: TestContext.Current.CancellationToken);
+            cancelledRunId, Generated.NewJobRunSeq(), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         var sql = dataSource.ExecutedCommands[0].CapturedCommandText;
@@ -118,7 +118,7 @@ public sealed class JobRunsRepositoryTests
         });
         var dataSource = new FakeDbDataSource();
         dataSource.Enqueue(FakeDbCommand.WithReader(RunTable(
-            (runId, JobRunKinds.LibraryRefresh, identitySub, JobRunStatuses.Succeeded, null, 1, storedSummary))));
+            (runId, JobRunKinds.LibraryRefresh, identitySub, JobRunStatuses.Succeeded, null, Generated.NewJobSeq(), storedSummary))));
         var repository = new JobRunsRepository(dataSource);
 
         // Act
@@ -138,7 +138,7 @@ public sealed class JobRunsRepositoryTests
         var runId = Guid.NewGuid();
         var dataSource = new FakeDbDataSource();
         dataSource.Enqueue(FakeDbCommand.WithReader(RunTable(
-            (runId, JobRunKinds.LibraryRefresh, null, JobRunStatuses.Running, null, 1, null))));
+            (runId, JobRunKinds.LibraryRefresh, null, JobRunStatuses.Running, null, Generated.NewJobSeq(), null))));
         var repository = new JobRunsRepository(dataSource);
 
         // Act
@@ -182,7 +182,7 @@ public sealed class JobRunsRepositoryTests
             cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(TimeSpan.FromDays(1).TotalSeconds, dataSource.ExecutedCommands[0].Parameters[CuratorSqlParameters.AbandonedAfterSeconds].Value);
+        Assert.Equal((double)TimeSpan.SecondsPerDay, dataSource.ExecutedCommands[0].Parameters[CuratorSqlParameters.AbandonedAfterSeconds].Value);
     }
 
     [Fact]

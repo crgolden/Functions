@@ -2,6 +2,7 @@ namespace Functions.Curator.Jobs;
 
 using System.Data.Common;
 using System.Diagnostics;
+using System.Globalization;
 using System.Text.Json;
 using Azure.Messaging.ServiceBus;
 using Functions.Curator.Enrichment;
@@ -54,6 +55,13 @@ public sealed class LeasedJobRunner
     private const string TimeBudgetPausedMessage =
         "Paused to stay inside the job time budget. The rest of the refresh is already queued.";
 
+    private const string DeadLetteredEvent = "curator.job.dead-lettered";
+    private const string LeaseRenewalFailedEvent = "curator.job.lease-renewal-failed";
+    private const string DispositionTagName = "disposition";
+    private const string RunAlreadyFailedDescription = "run already failed";
+    private const string ProviderPausedFormat = "Paused until {0} accepts requests again.";
+    private const string KeyRejectedFormat = "Your {0} API key was rejected. Check that it's correct and try again.";
+
     private readonly JobRunsRepository _jobRuns;
     private readonly TimeSpan _heartbeatInterval;
     private readonly TimeProvider _timeProvider;
@@ -74,7 +82,7 @@ public sealed class LeasedJobRunner
     public static JobFailure ClassifyJobError(Exception exception) => exception switch
     {
         ContinuationScheduledException { Provider: { } provider } => new JobFailure(
-            JobErrorCodes.ProviderRateLimited, $"Paused until {provider} accepts requests again."),
+            JobErrorCodes.ProviderRateLimited, ProviderPausedMessage(provider)),
         ContinuationScheduledException => new JobFailure(
             JobErrorCodes.ProviderRateLimited, TimeBudgetPausedMessage),
         EnrichmentAuthException auth => new JobFailure(
@@ -138,10 +146,10 @@ public sealed class LeasedJobRunner
                     Telemetry.Tracing.RecordEvent(StaleRedeliveryEvent, new ActivityTagsCollection
                     {
                         { Telemetry.Tracing.RunIdTagName, runId.ToString() },
-                        { "disposition", StaleRedeliveryDeadLettered },
+                        { DispositionTagName, StaleRedeliveryDeadLettered },
                     });
                     await SettleAsync(
-                        actions, message, deadLetter: true, ProcessingFailed, current.Error ?? "run already failed");
+                        actions, message, deadLetter: true, ProcessingFailed, current.Error ?? RunAlreadyFailedDescription);
                     return;
                 }
 
@@ -151,7 +159,7 @@ public sealed class LeasedJobRunner
                 {
                     { Telemetry.Tracing.RunIdTagName, runId.ToString() },
                     { Telemetry.Tracing.RunSeqTagName, expectedSeq },
-                    { "disposition", StaleRedeliverySettled },
+                    { DispositionTagName, StaleRedeliverySettled },
                 });
                 await SettleAsync(actions, message, deadLetter: false, reason: null, description: null);
                 return;
@@ -196,7 +204,7 @@ public sealed class LeasedJobRunner
                 }
                 catch (Exception exc)
                 {
-                    Telemetry.Tracing.RecordHandledException("curator.job.dead-lettered", exc);
+                    Telemetry.Tracing.RecordHandledException(DeadLetteredEvent, exc);
                     var failure = ClassifyJobError(exc);
                     if (!await _jobRuns.TryMarkFailedAsync(runId, failure, cancellationToken))
                     {
@@ -233,7 +241,11 @@ public sealed class LeasedJobRunner
     }
 
     private static string ProviderKeyRejectedMessage(EnrichmentProvider provider) =>
-        $"Your {provider.ToWireName().ToUpperInvariant()} API key was rejected. Check that it's correct and try again.";
+        string.Format(
+            CultureInfo.InvariantCulture, KeyRejectedFormat, provider.ToWireName().ToUpperInvariant());
+
+    private static string ProviderPausedMessage(string provider) =>
+        string.Format(CultureInfo.InvariantCulture, ProviderPausedFormat, provider);
 
     private static Task SettleAsync(
         ServiceBusMessageActions actions,
@@ -281,7 +293,7 @@ public sealed class LeasedJobRunner
             }
             catch (Exception exc)
             {
-                Telemetry.Tracing.RecordHandledException("curator.job.lease-renewal-failed", exc);
+                Telemetry.Tracing.RecordHandledException(LeaseRenewalFailedEvent, exc);
             }
         }
     }

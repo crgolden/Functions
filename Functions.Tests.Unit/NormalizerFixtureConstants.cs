@@ -11,6 +11,7 @@ internal static class NormalizerFixtureConstants
     internal const string Tab = "\t";
     internal const int NorthAmericanDigitCount = 10;
     internal const int ZipDigitCount = 5;
+    internal const int ZipPlusFourDigitCount = 4;
     internal const string ColoradoCode = "CO";
     internal const string OhioName = "Ohio";
     internal const string OhioCode = "OH";

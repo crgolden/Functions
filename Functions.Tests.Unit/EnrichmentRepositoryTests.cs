@@ -97,7 +97,7 @@ public sealed class EnrichmentRepositoryTests
     {
         // Arrange
         var dataSource = new FakeDbDataSource();
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         var repository = new EnrichmentRepository(dataSource);
         var normalizedTitle = Generated.NewGameTitle();
 
@@ -219,7 +219,7 @@ public sealed class EnrichmentRepositoryTests
     {
         // Arrange
         var dataSource = new FakeDbDataSource();
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         var repository = new EnrichmentRepository(dataSource);
 
         // Act
@@ -238,7 +238,7 @@ public sealed class EnrichmentRepositoryTests
     {
         // Arrange
         var dataSource = new FakeDbDataSource();
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         var repository = new EnrichmentRepository(dataSource);
 
         // Act
@@ -260,7 +260,7 @@ public sealed class EnrichmentRepositoryTests
         var titleId = Generated.NewTitleId(TitlePlatform.Ps4TitleIdPrefix);
         var genres = new[] { Generated.NewGenre() };
         var dataSource = new FakeDbDataSource();
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         var repository = new EnrichmentRepository(dataSource);
 
         // Act
@@ -281,7 +281,7 @@ public sealed class EnrichmentRepositoryTests
         // Arrange
         var conceptType = Generated.NewToken();
         var dataSource = new FakeDbDataSource();
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         var repository = new EnrichmentRepository(dataSource);
 
         // Act
@@ -301,8 +301,8 @@ public sealed class EnrichmentRepositoryTests
         // Arrange
         var entry = NewConceptWithoutACoverImage() with { ConceptType = ContentKinds.ApplicationConceptType };
         var dataSource = new FakeDbDataSource();
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         var repository = new EnrichmentRepository(dataSource);
 
         // Act
@@ -322,7 +322,7 @@ public sealed class EnrichmentRepositoryTests
     {
         // Arrange
         var dataSource = new FakeDbDataSource();
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         var repository = new EnrichmentRepository(dataSource);
 
         // Act
@@ -348,7 +348,7 @@ public sealed class EnrichmentRepositoryTests
 
         // Assert
         Assert.Empty(unenriched);
-        Assert.Equal(0, dataSource.ConnectionsCreated);
+        Assert.Equal(ElementCountConstants.None, dataSource.ConnectionsCreated);
     }
 
     [Fact]
@@ -402,8 +402,8 @@ public sealed class EnrichmentRepositoryTests
         var rpgId = Guid.NewGuid();
         var shooterName = Generated.NewGenre();
         var rpgName = Generated.NewGenre();
-        var shooterPriority = Random.Shared.Next(0, 100);
-        var rpgPriority = Random.Shared.Next(0, 100);
+        var shooterPriority = Generated.NewRulePriority();
+        var rpgPriority = Generated.NewRulePriority();
         table.Rows.Add(shooterId, shooterName, shooterPriority);
         table.Rows.Add(rpgId, rpgName, rpgPriority);
         var dataSource = new FakeDbDataSource();
@@ -427,7 +427,7 @@ public sealed class EnrichmentRepositoryTests
     {
         // Arrange
         var dataSource = new FakeDbDataSource();
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         var repository = new EnrichmentRepository(dataSource);
         var gameId = Generated.NewGameId();
         var genreId = Guid.NewGuid();
@@ -490,7 +490,7 @@ public sealed class EnrichmentRepositoryTests
         var title = Generated.NewGameTitle();
         var titleId = Generated.NewTitleId(TitlePlatform.Ps4TitleIdPrefix);
         var storeProductId = Generated.NewStoreProductId(TitlePlatform.Ps4TitleIdPrefix);
-        var limit = Random.Shared.Next(1, 500);
+        var limit = Generated.NewCount();
         var table = FakeResultSet.WithColumns(
             typeof(Guid),
             typeof(string),
@@ -573,7 +573,7 @@ public sealed class EnrichmentRepositoryTests
     {
         // Arrange
         var dataSource = new FakeDbDataSource();
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         var repository = new EnrichmentRepository(dataSource);
         var gameId = Generated.NewGameId();
         var conceptWithoutARating = NoSignals() with { PsnEnriched = true, PsnRating = null };
@@ -591,7 +591,7 @@ public sealed class EnrichmentRepositoryTests
     {
         // Arrange
         var dataSource = new FakeDbDataSource();
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         var repository = new EnrichmentRepository(dataSource);
         var gameId = Generated.NewGameId();
         var ratingWithoutAConcept = NoSignals() with
@@ -613,7 +613,7 @@ public sealed class EnrichmentRepositoryTests
     {
         // Arrange
         var dataSource = new FakeDbDataSource();
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         var repository = new EnrichmentRepository(dataSource);
         var answeredGameId = Generated.NewGameId();
         var answered = NoSignals() with { RawgAttempted = true };
@@ -631,7 +631,7 @@ public sealed class EnrichmentRepositoryTests
     {
         // Arrange
         var dataSource = new FakeDbDataSource();
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         var repository = new EnrichmentRepository(dataSource);
         var neverAskedGameId = Generated.NewGameId();
         var neverAsked = NoSignals() with { RawgAttempted = false };
@@ -649,7 +649,7 @@ public sealed class EnrichmentRepositoryTests
     {
         // Arrange
         var dataSource = new FakeDbDataSource();
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         var repository = new EnrichmentRepository(dataSource);
         var neverAskedGameId = Generated.NewGameId();
 
@@ -672,7 +672,7 @@ public sealed class EnrichmentRepositoryTests
     {
         // Arrange
         var dataSource = new FakeDbDataSource();
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         var repository = new EnrichmentRepository(dataSource);
         var neverAskedGameId = Generated.NewGameId();
 
@@ -700,7 +700,7 @@ public sealed class EnrichmentRepositoryTests
     {
         // Arrange
         var dataSource = new FakeDbDataSource();
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         var repository = new EnrichmentRepository(dataSource);
         var gameId = Generated.NewGameId();
 
@@ -725,7 +725,7 @@ public sealed class EnrichmentRepositoryTests
     {
         // Arrange
         var dataSource = new FakeDbDataSource();
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         var repository = new EnrichmentRepository(dataSource);
         var gameId = Generated.NewGameId();
         var signals = new GameEnrichmentSignals(
@@ -809,7 +809,7 @@ public sealed class EnrichmentRepositoryTests
         // Arrange
         var fingerprint = Guid.NewGuid().ToString();
         var dataSource = new FakeDbDataSource();
-        dataSource.Enqueue(FakeDbCommand.WithNonQueryResult(1));
+        dataSource.Enqueue(FakeDbCommand.ThatAffectsOneRow());
         var repository = new EnrichmentRepository(dataSource);
 
         // Act
@@ -882,7 +882,7 @@ public sealed class EnrichmentRepositoryTests
         var updated = await repository.ReclassifyTierAsync([], TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(0, updated);
+        Assert.Equal(ElementCountConstants.None, updated);
         Assert.Single(dataSource.ExecutedCommands);
     }
 

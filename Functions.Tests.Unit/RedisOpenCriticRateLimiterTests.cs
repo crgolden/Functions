@@ -56,7 +56,7 @@ public sealed class RedisOpenCriticRateLimiterTests
     public void Constructor_RefusesABudgetOfNoRequests()
     {
         // Act
-        var exception = Record.Exception(() => new RedisOpenCriticRateLimiter(_databaseMock.Object, 0, _timeProvider));
+        var exception = Record.Exception(() => new RedisOpenCriticRateLimiter(_databaseMock.Object, ElementCountConstants.None, _timeProvider));
 
         // Assert
         Assert.IsType<ArgumentOutOfRangeException>(exception);
@@ -78,13 +78,13 @@ public sealed class RedisOpenCriticRateLimiterTests
         // Arrange
         var credential = NewCredential();
         var secondKey = SecondKey(credential, _timeProvider.GetUtcNow());
-        StubTransaction(secondKey, 1);
+        StubTransaction(secondKey, RedisFixtureConstants.OneRequest);
 
         // Act
         await Limiter().AcquireAsync(credential, TestContext.Current.CancellationToken);
 
         // Assert
-        _transactionMock.Verify(t => t.StringIncrementAsync(secondKey, 1, CommandFlags.None), Times.Once);
+        _transactionMock.Verify(t => t.StringIncrementAsync(secondKey, RedisFixtureConstants.OneRequest, CommandFlags.None), Times.Once);
         _transactionMock.Verify(
             t => t.KeyExpireAsync(
                 secondKey,
@@ -120,7 +120,7 @@ public sealed class RedisOpenCriticRateLimiterTests
         var spentKey = SecondKey(credential, now);
         var nextKey = SecondKey(credential, nextSecond);
         StubTransaction(spentKey, _requestsPerSecond + 1);
-        StubTransaction(nextKey, 1);
+        StubTransaction(nextKey, RedisFixtureConstants.OneRequest);
 
         // Act
         var acquire = Limiter().AcquireAsync(credential, TestContext.Current.CancellationToken);
@@ -130,7 +130,7 @@ public sealed class RedisOpenCriticRateLimiterTests
         Assert.False(acquire.IsCompleted);
         _timeProvider.Advance(nextSecond - now);
         await acquire;
-        _transactionMock.Verify(t => t.StringIncrementAsync(nextKey, 1, CommandFlags.None), Times.Once);
+        _transactionMock.Verify(t => t.StringIncrementAsync(nextKey, RedisFixtureConstants.OneRequest, CommandFlags.None), Times.Once);
     }
 
     [Fact]
@@ -138,7 +138,7 @@ public sealed class RedisOpenCriticRateLimiterTests
     {
         // Arrange
         var credential = NewCredential();
-        StubAnyTransaction(1);
+        StubAnyTransaction(RedisFixtureConstants.OneRequest);
         var limiter = Limiter();
         await limiter.AcquireAsync(credential, TestContext.Current.CancellationToken);
 
@@ -157,7 +157,7 @@ public sealed class RedisOpenCriticRateLimiterTests
     public async Task AcquireAsync_DoesNotSpaceARequestUnderADifferentRapidApiKey()
     {
         // Arrange
-        StubAnyTransaction(1);
+        StubAnyTransaction(RedisFixtureConstants.OneRequest);
         var limiter = Limiter();
         await limiter.AcquireAsync(NewCredential(), TestContext.Current.CancellationToken);
 
@@ -226,7 +226,7 @@ public sealed class RedisOpenCriticRateLimiterTests
     private void StubTransaction(RedisKey key, long taken)
     {
         StubTransactionOpening();
-        _transactionMock.Setup(t => t.StringIncrementAsync(key, 1, CommandFlags.None)).ReturnsAsync(taken);
+        _transactionMock.Setup(t => t.StringIncrementAsync(key, RedisFixtureConstants.OneRequest, CommandFlags.None)).ReturnsAsync(taken);
         _transactionMock.Setup(t => t.ExecuteAsync(CommandFlags.None)).ReturnsAsync(true);
     }
 
@@ -234,7 +234,7 @@ public sealed class RedisOpenCriticRateLimiterTests
     {
         StubTransactionOpening();
         _transactionMock
-            .Setup(t => t.StringIncrementAsync(It.IsAny<RedisKey>(), 1, CommandFlags.None))
+            .Setup(t => t.StringIncrementAsync(It.IsAny<RedisKey>(), RedisFixtureConstants.OneRequest, CommandFlags.None))
             .ReturnsAsync(taken);
         _transactionMock.Setup(t => t.ExecuteAsync(CommandFlags.None)).ReturnsAsync(true);
     }
@@ -243,8 +243,8 @@ public sealed class RedisOpenCriticRateLimiterTests
     {
         StubTransactionOpening();
         _transactionMock
-            .Setup(t => t.StringIncrementAsync(It.IsAny<RedisKey>(), 1, CommandFlags.None))
-            .ReturnsAsync(1);
+            .Setup(t => t.StringIncrementAsync(It.IsAny<RedisKey>(), RedisFixtureConstants.OneRequest, CommandFlags.None))
+            .ReturnsAsync(RedisFixtureConstants.OneRequest);
         _transactionMock.Setup(t => t.ExecuteAsync(CommandFlags.None)).ThrowsAsync(fault);
     }
 }

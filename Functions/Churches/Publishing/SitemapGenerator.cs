@@ -24,6 +24,20 @@ public class SitemapGenerator
     internal const string SitemapElement = "<sitemap>";
     internal const string LastModDateFormat = "yyyy-MM-dd";
     internal const string ChurchPagePath = "churches";
+    internal const string Schedule = "0 0 3 * * *";
+    private const string XmlDeclaration = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>";
+    private const string UrlSetOpening = "<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">";
+    private const string UrlSetClosing = "</urlset>";
+    private const string UrlEntryFormat = "  " + UrlElement + "<loc>{0}</loc><lastmod>{1}</lastmod><changefreq>{2}</changefreq></url>";
+    private const string HomePageChangeFrequency = "daily";
+    private const string ChurchPageChangeFrequency = "weekly";
+    private const string IndexOpening = "<sitemapindex xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">";
+    private const string IndexClosing = "</sitemapindex>";
+    private const string IndexEntryOpening = "  " + SitemapElement;
+    private const string IndexEntryLocationFormat = "    <loc>{0}</loc>";
+    private const string IndexEntryLastModifiedFormat = "    <lastmod>{0}</lastmod>";
+    private const string IndexEntryClosing = "  </sitemap>";
+    private const string ActiveChurchPagesSql = "SELECT [Slug], [UpdatedAt] FROM [dbo].[Churches] WHERE [IsActive] = 1 ORDER BY [Slug] ASC";
 
     private readonly BlobServiceClient _blobServiceClient;
     private readonly DbConnection _dbConnection;
@@ -41,7 +55,7 @@ public class SitemapGenerator
 
     [Function(nameof(SitemapGenerator))]
     public async Task Run(
-        [TimerTrigger("0 0 3 * * *")] TimerInfo timer,
+        [TimerTrigger(Schedule)] TimerInfo timer,
         CancellationToken cancellationToken = default)
     {
         if (_dbConnection.State == ConnectionState.Closed)
@@ -55,11 +69,14 @@ public class SitemapGenerator
         await DeleteOrphanedChunksAsync(blobContainerClient, chunkCount, cancellationToken);
     }
 
+    private static string UrlEntry(string location, string lastModified, string changeFrequency) =>
+        string.Format(CultureInfo.InvariantCulture, UrlEntryFormat, location, lastModified, changeFrequency);
+
     private static StringBuilder StartChunk()
     {
         var xml = new StringBuilder();
-        xml.AppendLine("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
-        xml.AppendLine("<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">");
+        xml.AppendLine(XmlDeclaration);
+        xml.AppendLine(UrlSetOpening);
         return xml;
     }
 
@@ -69,7 +86,7 @@ public class SitemapGenerator
         StringBuilder xml,
         CancellationToken cancellationToken)
     {
-        xml.AppendLine("</urlset>");
+        xml.AppendLine(UrlSetClosing);
 
         using var gzipStream = new MemoryStream();
         await using (var gzip = new GZipStream(gzipStream, CompressionLevel.Optimal, leaveOpen: true))
@@ -118,14 +135,14 @@ public class SitemapGenerator
         var baseUrl = _baseUrl.ToString().TrimEnd('/');
 
         await using var dbCommand = _dbConnection.CreateCommand();
-        dbCommand.CommandText = "SELECT [Slug], [UpdatedAt] FROM [dbo].[Churches] WHERE [IsActive] = 1 ORDER BY [Slug] ASC";
+        dbCommand.CommandText = ActiveChurchPagesSql;
         await using var reader = await dbCommand.ExecuteReaderAsync(cancellationToken);
 
         var today = DateTimeOffset.UtcNow.ToString(LastModDateFormat, CultureInfo.InvariantCulture);
         var chunkNumber = 1;
         var urlsInChunk = 0;
         var xml = StartChunk();
-        xml.AppendLine($"  {UrlElement}<loc>{baseUrl}/</loc><lastmod>{today}</lastmod><changefreq>daily</changefreq></url>");
+        xml.AppendLine(UrlEntry($"{baseUrl}/", today, HomePageChangeFrequency));
         urlsInChunk++;
 
         while (await reader.ReadAsync(cancellationToken))
@@ -140,7 +157,7 @@ public class SitemapGenerator
 
             var slug = (string)reader[0];
             var updatedAt = reader.GetFieldValue<DateTimeOffset>(1).ToString(LastModDateFormat, CultureInfo.InvariantCulture);
-            xml.AppendLine($"  {UrlElement}<loc>{baseUrl}/{ChurchPagePath}/{slug}</loc><lastmod>{updatedAt}</lastmod><changefreq>weekly</changefreq></url>");
+            xml.AppendLine(UrlEntry($"{baseUrl}/{ChurchPagePath}/{slug}", updatedAt, ChurchPageChangeFrequency));
             urlsInChunk++;
         }
 
@@ -154,17 +171,17 @@ public class SitemapGenerator
         var lastmod = DateTimeOffset.UtcNow.ToString(LastModDateFormat, CultureInfo.InvariantCulture);
 
         var xml = new StringBuilder();
-        xml.AppendLine("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
-        xml.AppendLine("<sitemapindex xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">");
+        xml.AppendLine(XmlDeclaration);
+        xml.AppendLine(IndexOpening);
         for (var i = 1; i <= chunkCount; i++)
         {
-            xml.AppendLine($"  {SitemapElement}");
-            xml.AppendLine($"    <loc>{baseUrl}/{ChunkPrefix}{i}{ChunkSuffix}</loc>");
-            xml.AppendLine($"    <lastmod>{lastmod}</lastmod>");
-            xml.AppendLine("  </sitemap>");
+            xml.AppendLine(IndexEntryOpening);
+            xml.AppendFormat(CultureInfo.InvariantCulture, IndexEntryLocationFormat, $"{baseUrl}/{ChunkPrefix}{i}{ChunkSuffix}").AppendLine();
+            xml.AppendFormat(CultureInfo.InvariantCulture, IndexEntryLastModifiedFormat, lastmod).AppendLine();
+            xml.AppendLine(IndexEntryClosing);
         }
 
-        xml.AppendLine("</sitemapindex>");
+        xml.AppendLine(IndexClosing);
 
         var blobClient = blobContainerClient.GetBlobClient(IndexBlobName);
         var blobUploadOptions = new BlobUploadOptions
